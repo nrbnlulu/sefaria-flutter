@@ -6,17 +6,20 @@ A Hebrew-first Flutter reader for Sefaria's public library. Tap a text segment
 or **מפרשים** to read its linked commentary from Sefaria (requires internet).
 The language button switches the interface between Hebrew and English.
 Translations live in `lib/i18n`; run `dart run slang` after editing them.
-Browse the catalog by category,
-filter titles in English or Hebrew, and read a section in either language or
-bilingually (Hebrew followed by English).
+
+- **ספרייה**: resume at your last segment, open today's parashah or daf, or jump to a book and chapter.
+- **נושאים**: browse sources, subtopics, related topics, and public source sheets.
+- **חיפוש**: search Sefaria's texts, commentaries, topics, and sheets. In the reader, search the current section or the whole book.
+- **שמורים**: keep offline passages and commentary excerpts, organize bookmarks into collections, write notes, and revisit reading history.
+- **התקדמות**: track completed sections, weekly activity, and study streaks, or start a 365-day Tanakh plan.
 
 Run `flutter pub get`, then `flutter run -d linux` or `flutter run -d chrome`.
 Android and iOS runners are also included. Use `flutter test` and
 `flutter analyze` to check the client.
 
-The app reads the catalog and texts from `www.sefaria.org` using `/api/index`
-and `/api/texts/{reference}`. Riverpod manages requests and saved passages;
-Flutter Hooks manages screen state. **Save** stores the current section on the
-device using Sembast (IndexedDB on web). Open it from **Saved** without fetching
-it again. Browsing the catalog and opening unsaved sections require a connection.
-Saved passages are local to the device and do not sync to a Sefaria account.
+The app reads public content directly from Sefaria. Riverpod manages requests
+and local state; Flutter Hooks manages screen interactions. Bookmarks, notes,
+history, progress, and preferences are stored on the device using Sembast
+(IndexedDB on web). No account or sync service is used. Downloaded sections,
+saved excerpts, notes, and progress work offline. Searching Sefaria, browsing
+topics, and loading new texts or commentary require a connection.

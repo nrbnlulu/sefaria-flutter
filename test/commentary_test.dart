@@ -7,9 +7,12 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:sefaria_reader/i18n/strings.g.dart';
 import 'package:sefaria_reader/library.dart';
 import 'package:sefaria_reader/main.dart';
+import 'package:sefaria_reader/study_data.dart';
+import 'package:sembast/sembast_memory.dart';
 
 void main() {
   testWidgets('a Hebrew source opens its own commentary', (tester) async {
+    final db = await databaseFactoryMemory.openDatabase('commentary');
     final text = Passage(
       'Genesis 1',
       ['English passage'],
@@ -41,6 +44,8 @@ void main() {
       TranslationProvider(
         child: ProviderScope(
           overrides: [
+            database.overrideWith((_) => db),
+            calendar.overrideWith((_) async => []),
             catalog.overrideWith((_) async => []),
             savedRefs.overrideWith((_) => Stream.value([])),
             passage('Genesis 1').overrideWith((_) async => text),
@@ -52,7 +57,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      Directionality.of(tester.element(find.text('בית המדרש'))),
+      Directionality.of(tester.element(find.text('המשך ללמוד'))),
       TextDirection.rtl,
     );
     await tester.tap(find.text('לקריאת בראשית א׳'));
@@ -60,7 +65,7 @@ void main() {
     expect(find.text('English passage'), findsNothing);
     await tester.tap(find.text('טקסט לדוגמה'));
     await tester.pumpAndSettle();
-    expect(find.text('רש״י על בראשית'), findsOneWidget);
+    expect(find.textContaining('רש״י על בראשית'), findsWidgets);
     expect(find.text('פירוש לדוגמה'), findsOneWidget);
     expect(find.text('English comment'), findsNothing);
   });

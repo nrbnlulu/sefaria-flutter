@@ -143,6 +143,246 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 
 	/// he: 'לחצו על קטע כדי לקרוא את המפרשים עליו.'
 	String get commentHint => 'לחצו על קטע כדי לקרוא את המפרשים עליו.';
+
+	/// he: 'נושאים'
+	String get topics => 'נושאים';
+
+	/// he: 'התקדמות'
+	String get progress => 'התקדמות';
+
+	/// he: 'חיפוש'
+	String get find => 'חיפוש';
+
+	/// he: 'קפוץ אל'
+	String get jump => 'קפוץ אל';
+
+	/// he: 'חיפוש בכל הספרייה…'
+	String get librarySearch => 'חיפוש בכל הספרייה…';
+
+	/// he: 'המשך ללמוד'
+	String get resume => 'המשך ללמוד';
+
+	/// he: 'כל ההתקדמות'
+	String get allProgress => 'כל ההתקדמות';
+
+	/// he: 'לימוד היום'
+	String get daily => 'לימוד היום';
+
+	/// he: 'נושאים לעיון'
+	String get discover => 'נושאים לעיון';
+
+	/// he: 'כל הנושאים'
+	String get allTopics => 'כל הנושאים';
+
+	/// he: 'בוקר טוב'
+	String get morning => 'בוקר טוב';
+
+	/// he: 'צהריים טובים'
+	String get afternoon => 'צהריים טובים';
+
+	/// he: 'ערב טוב'
+	String get evening => 'ערב טוב';
+
+	/// he: 'התחלת הלימוד'
+	String get start => 'התחלת הלימוד';
+
+	/// he: 'המשך'
+	String get continueReading => 'המשך';
+
+	/// he: 'פרק'
+	String get chapter => 'פרק';
+
+	/// he: 'פרקים'
+	String get chapters => 'פרקים';
+
+	/// he: 'קטע'
+	String get verse => 'קטע';
+
+	/// he: 'אחרונים'
+	String get recent => 'אחרונים';
+
+	/// he: 'החלף ספר'
+	String get chooseBook => 'החלף ספר';
+
+	/// he: 'בחרו פרק'
+	String get chooseChapter => 'בחרו פרק';
+
+	/// he: 'נקרא'
+	String get readLabel => 'נקרא';
+
+	/// he: 'כאן עצרת'
+	String get stopped => 'כאן עצרת';
+
+	/// he: 'פתיחה'
+	String get openLabel => 'פתיחה';
+
+	/// he: 'טקסטים'
+	String get texts => 'טקסטים';
+
+	/// he: 'דפי מקורות'
+	String get sheets => 'דפי מקורות';
+
+	/// he: 'מקורות'
+	String get sources => 'מקורות';
+
+	/// he: 'תת־נושאים'
+	String get subtopics => 'תת־נושאים';
+
+	/// he: 'נושאים קשורים'
+	String get relatedTopics => 'נושאים קשורים';
+
+	/// he: 'לא נמצאו תוצאות.'
+	String get noResults => 'לא נמצאו תוצאות.';
+
+	/// he: 'לא ניתן לטעון את הנתונים.'
+	String get loadError => 'לא ניתן לטעון את הנתונים.';
+
+	/// he: 'סינון'
+	String get filter => 'סינון';
+
+	/// he: 'רלוונטיות'
+	String get relevance => 'רלוונטיות';
+
+	/// he: 'סדר כרונולוגי'
+	String get chronological => 'סדר כרונולוגי';
+
+	/// he: 'כולל צורות דקדוקיות'
+	String get forms => 'כולל צורות דקדוקיות';
+
+	/// he: 'המקור של הביטוי'
+	String get phrase => 'המקור של הביטוי';
+
+	/// he: 'עוד'
+	String get more => 'עוד';
+
+	/// he: 'בפרק'
+	String get inChapter => 'בפרק';
+
+	/// he: 'בכל הספר'
+	String get inBook => 'בכל הספר';
+
+	/// he: 'גם בתרגום'
+	String get includeEn => 'גם בתרגום';
+
+	/// he: 'סגירה'
+	String get close => 'סגירה';
+
+	/// he: 'אפשרויות קריאה'
+	String get settings => 'אפשרויות קריאה';
+
+	/// he: 'תרגומים'
+	String get translations => 'תרגומים';
+
+	/// he: 'מקורות מקושרים'
+	String get linked => 'מקורות מקושרים';
+
+	/// he: 'פתח לצד הטקסט'
+	String get alongside => 'פתח לצד הטקסט';
+
+	/// he: 'סימניות'
+	String get bookmarks => 'סימניות';
+
+	/// he: 'הערות שלי'
+	String get notes => 'הערות שלי';
+
+	/// he: 'היסטוריה'
+	String get history => 'היסטוריה';
+
+	/// he: 'אוסף'
+	String get collection => 'אוסף';
+
+	/// he: 'אוסף חדש'
+	String get newCollection => 'אוסף חדש';
+
+	/// he: 'הערה אישית'
+	String get note => 'הערה אישית';
+
+	/// he: 'הסרה'
+	String get remove => 'הסרה';
+
+	/// he: 'עריכה'
+	String get edit => 'עריכה';
+
+	/// he: 'הכל'
+	String get allItems => 'הכל';
+
+	/// he: 'עדיין אין כאן פריטים.'
+	String get empty => 'עדיין אין כאן פריטים.';
+
+	/// he: 'רצף לימוד'
+	String get streak => 'רצף לימוד';
+
+	/// he: 'ימים'
+	String get days => 'ימים';
+
+	/// he: 'השבוע'
+	String get week => 'השבוע';
+
+	/// he: 'סמן פרק כנקרא כשמגיעים לסופו'
+	String get autoRead => 'סמן פרק כנקרא כשמגיעים לסופו';
+
+	/// he: 'סימון כנקרא'
+	String get markRead => 'סימון כנקרא';
+
+	/// he: 'התחל מסלול: תנ״ך בשנה'
+	String get startPlan => 'התחל מסלול: תנ״ך בשנה';
+
+	/// he: 'תנ״ך בשנה'
+	String get plan => 'תנ״ך בשנה';
+
+	/// he: 'יום במסלול'
+	String get planDayLabel => 'יום במסלול';
+
+	/// he: 'בקצב השבועי שלך, ימים לסיום'
+	String get finishIn => 'בקצב השבועי שלך, ימים לסיום';
+
+	/// he: 'ביטול'
+	String get cancel => 'ביטול';
+
+	/// he: 'התאמות'
+	String get matches => 'התאמות';
+
+	/// he: 'שמירת מקור'
+	String get bookmarkSource => 'שמירת מקור';
+
+	/// he: 'נשמר במכשיר בלבד'
+	String get local => 'נשמר במכשיר בלבד';
+
+	/// he: 'עיון בספרים'
+	String get browse => 'עיון בספרים';
+
+	/// he: 'גודל הכתב'
+	String get size => 'גודל הכתב';
+
+	/// he: 'פרק או מראה מקום'
+	String get chapterRef => 'פרק או מראה מקום';
+
+	/// he: 'המסע מתחיל כאן'
+	String get firstStudy => 'המסע מתחיל כאן';
+
+	/// he: 'טקסט המקור'
+	String get sourceText => 'טקסט המקור';
+
+	/// he: 'סיום המסלול'
+	String get endPlan => 'סיום המסלול';
+
+	/// he: 'פעילות השבוע'
+	String get activity => 'פעילות השבוע';
+
+	/// he: 'כל המפרשים'
+	String get moreAuthors => 'כל המפרשים';
+
+	/// he: 'פרקים שייקראו יופיעו כאן.'
+	String get noRead => 'פרקים שייקראו יופיעו כאן.';
+
+	/// he: 'בחירה'
+	String get choose => 'בחירה';
+
+	/// he: 'היום'
+	String get sameDay => 'היום';
+
+	/// he: 'תלמוד בבלי'
+	String get babylonianTalmud => 'תלמוד בבלי';
 }
 
 /// The flat map containing all translations for locale <he>.
@@ -187,6 +427,86 @@ extension on Translations {
 			'locale' => 'שפת הממשק',
 			'reading' => 'קריאה',
 			'commentHint' => 'לחצו על קטע כדי לקרוא את המפרשים עליו.',
+			'topics' => 'נושאים',
+			'progress' => 'התקדמות',
+			'find' => 'חיפוש',
+			'jump' => 'קפוץ אל',
+			'librarySearch' => 'חיפוש בכל הספרייה…',
+			'resume' => 'המשך ללמוד',
+			'allProgress' => 'כל ההתקדמות',
+			'daily' => 'לימוד היום',
+			'discover' => 'נושאים לעיון',
+			'allTopics' => 'כל הנושאים',
+			'morning' => 'בוקר טוב',
+			'afternoon' => 'צהריים טובים',
+			'evening' => 'ערב טוב',
+			'start' => 'התחלת הלימוד',
+			'continueReading' => 'המשך',
+			'chapter' => 'פרק',
+			'chapters' => 'פרקים',
+			'verse' => 'קטע',
+			'recent' => 'אחרונים',
+			'chooseBook' => 'החלף ספר',
+			'chooseChapter' => 'בחרו פרק',
+			'readLabel' => 'נקרא',
+			'stopped' => 'כאן עצרת',
+			'openLabel' => 'פתיחה',
+			'texts' => 'טקסטים',
+			'sheets' => 'דפי מקורות',
+			'sources' => 'מקורות',
+			'subtopics' => 'תת־נושאים',
+			'relatedTopics' => 'נושאים קשורים',
+			'noResults' => 'לא נמצאו תוצאות.',
+			'loadError' => 'לא ניתן לטעון את הנתונים.',
+			'filter' => 'סינון',
+			'relevance' => 'רלוונטיות',
+			'chronological' => 'סדר כרונולוגי',
+			'forms' => 'כולל צורות דקדוקיות',
+			'phrase' => 'המקור של הביטוי',
+			'more' => 'עוד',
+			'inChapter' => 'בפרק',
+			'inBook' => 'בכל הספר',
+			'includeEn' => 'גם בתרגום',
+			'close' => 'סגירה',
+			'settings' => 'אפשרויות קריאה',
+			'translations' => 'תרגומים',
+			'linked' => 'מקורות מקושרים',
+			'alongside' => 'פתח לצד הטקסט',
+			'bookmarks' => 'סימניות',
+			'notes' => 'הערות שלי',
+			'history' => 'היסטוריה',
+			'collection' => 'אוסף',
+			'newCollection' => 'אוסף חדש',
+			'note' => 'הערה אישית',
+			'remove' => 'הסרה',
+			'edit' => 'עריכה',
+			'allItems' => 'הכל',
+			'empty' => 'עדיין אין כאן פריטים.',
+			'streak' => 'רצף לימוד',
+			'days' => 'ימים',
+			'week' => 'השבוע',
+			'autoRead' => 'סמן פרק כנקרא כשמגיעים לסופו',
+			'markRead' => 'סימון כנקרא',
+			'startPlan' => 'התחל מסלול: תנ״ך בשנה',
+			'plan' => 'תנ״ך בשנה',
+			'planDayLabel' => 'יום במסלול',
+			'finishIn' => 'בקצב השבועי שלך, ימים לסיום',
+			'cancel' => 'ביטול',
+			'matches' => 'התאמות',
+			'bookmarkSource' => 'שמירת מקור',
+			'local' => 'נשמר במכשיר בלבד',
+			'browse' => 'עיון בספרים',
+			'size' => 'גודל הכתב',
+			'chapterRef' => 'פרק או מראה מקום',
+			'firstStudy' => 'המסע מתחיל כאן',
+			'sourceText' => 'טקסט המקור',
+			'endPlan' => 'סיום המסלול',
+			'activity' => 'פעילות השבוע',
+			'moreAuthors' => 'כל המפרשים',
+			'noRead' => 'פרקים שייקראו יופיעו כאן.',
+			'choose' => 'בחירה',
+			'sameDay' => 'היום',
+			'babylonianTalmud' => 'תלמוד בבלי',
 			_ => null,
 		};
 	}

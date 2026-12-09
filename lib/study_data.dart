@@ -1,0 +1,343 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:html/parser.dart' as html;
+import 'package:http/http.dart' as http;
+import 'package:sembast/sembast.dart';
+
+import 'library.dart';
+
+/// Separate records keep concurrent notes, reading positions and completions independent.
+final journal = stringMapStoreFactory.store('study');
+final entries = StreamProvider((ref) async* {
+  final db = await ref.watch(database.future);
+  yield* journal
+      .query(finder: Finder(sortOrders: [SortOrder('time', false)]))
+      .onSnapshots(db)
+      .map((rows) => rows.map((r) => {...r.value, 'id': r.key}).toList());
+});
+Future<void> putEntry(Database db, String kind, String key, Json fields) =>
+    journal.record('$kind/$key').put(db, {
+      'kind': kind,
+      'time': DateTime.now().millisecondsSinceEpoch,
+      ...fields,
+    });
+
+Json position(Passage p, int index) => {
+  'ref': p.reference,
+  'he': p.heReference,
+  'index': index,
+  'book': p.bookKey,
+  'heBook': p.heBook,
+  'total': p.chapterCount,
+};
+
+Future<void> recordVisit(Database db, Passage p, int index) => db.transaction((
+  txn,
+) async {
+  final now = DateTime.now();
+  await journal.record('visit/${p.reference}').put(txn, {
+    'kind': 'visit',
+    'time': now.millisecondsSinceEpoch,
+    ...position(p, index),
+  });
+  final day = journal.record('activity/${now.year}-${now.month}-${now.day}');
+  if (!await day.exists(txn)) {
+    await day.put(txn, {
+      'kind': 'activity',
+      'time': now.millisecondsSinceEpoch,
+    });
+  }
+});
+
+Future<void> finishSection(Database db, Passage p) =>
+    db.transaction((txn) async {
+      final record = journal.record('read/${p.reference}');
+      if (!await record.exists(txn)) {
+        await record.put(txn, {
+          'kind': 'read',
+          'time': DateTime.now().millisecondsSinceEpoch,
+          ...position(p, 0),
+        });
+      }
+    });
+
+Future<void> saveMark(
+  Database db,
+  Passage p,
+  int i, {
+  required String group,
+  required String note,
+  required String excerpt,
+  String? commentary,
+  String? heCommentary,
+}) async {
+  await db.transaction((txn) async {
+    await stringMapStoreFactory
+        .store('downloads')
+        .record(p.reference)
+        .put(txn, p.toMap());
+    final key = commentary ?? p.segmentRef(i);
+    await journal.record('mark/$key').put(txn, {
+      'kind': 'mark',
+      'time': DateTime.now().millisecondsSinceEpoch,
+      ...position(p, i),
+      'group': group,
+      'note': note,
+      'excerpt': excerpt,
+      'source': key,
+      'label': heCommentary ?? '${p.heReference}:${i + 1}',
+    });
+    if (group.isNotEmpty) {
+      await journal.record('group/$group').put(txn, {
+        'kind': 'group',
+        'name': group,
+        'time': DateTime.now().millisecondsSinceEpoch,
+      });
+    }
+  });
+}
+
+String clean(dynamic value) {
+  if (value is List) return value.map(clean).join('\n');
+  return value is String ? html.parseFragment(value).text?.trim() ?? '' : '';
+}
+
+String bilingual(dynamic value, bool he) {
+  if (value is! Map) return clean(value);
+  final preferred = clean(value[he ? 'he' : 'en']);
+  return preferred.isNotEmpty ? preferred : clean(value[he ? 'en' : 'he']);
+}
+
+dynamic _decode(Uint8List bytes) => jsonDecode(utf8.decode(bytes));
+final publicApi = Provider((ref) {
+  final client = http.Client();
+  ref.onDispose(client.close);
+  return SefariaApi(client);
+});
+
+class SefariaApi {
+  SefariaApi(this.client);
+  final http.Client client;
+  Future<dynamic> request(
+    List<String> path, {
+    Map<String, String>? query,
+    Json? body,
+  }) async {
+    final uri = Uri(
+      scheme: 'https',
+      host: 'www.sefaria.org',
+      pathSegments: ['api', ...path],
+      queryParameters: query,
+    );
+    final response =
+        await (body == null
+                ? client.get(uri)
+                : client.post(uri, body: {'json': jsonEncode(body)}))
+            .timeout(const Duration(seconds: 30));
+    if (response.statusCode != 200) {
+      throw FormatException('HTTP ${response.statusCode}');
+    }
+    final data = await compute(_decode, response.bodyBytes);
+    if (data is Map && data.containsKey('error')) {
+      throw FormatException('${data['error']}');
+    }
+    return data;
+  }
+}
+
+final calendar = FutureProvider.autoDispose((ref) async {
+  final now = DateTime.now();
+  final data = await ref
+      .watch(publicApi)
+      .request(
+        ['calendars'],
+        query: {
+          'year': '${now.year}',
+          'month': '${now.month}',
+          'day': '${now.day}',
+        },
+      );
+  return (data['calendar_items'] as List)
+      .whereType<Map>()
+      .where(
+        (x) => ['Parashat Hashavua', 'Daf Yomi'].contains(x['title']['en']),
+      )
+      .toList();
+});
+
+String calendarReference(Map item) {
+  final reference = (item['ref'] as String).split('-').first;
+  // The calendar omits the side for Daf Yomi, while the reader works by side.
+  return item['title']['en'] == 'Daf Yomi' &&
+          RegExp(r' \d+$').hasMatch(reference)
+      ? '${reference}a'
+      : reference;
+}
+
+final topicDetails = FutureProvider.autoDispose.family<Map, String>(
+  (ref, slug) async => await ref
+      .watch(publicApi)
+      .request(
+        ['topics', slug],
+        query: {'with_refs': '1', 'with_links': '1', 'annotate_links': '1'},
+      ),
+);
+final topicDirectory = FutureProvider(
+  (ref) async =>
+      (await ref
+                  .watch(publicApi)
+                  .request(['topics'], query: {'limit': '1000', 'minify': '1'})
+              as List)
+          .whereType<Map>()
+          .toList(),
+);
+final sheetDetails = FutureProvider.autoDispose.family<Map, String>(
+  (ref, id) async => await ref.watch(publicApi).request(['sheets', id]),
+);
+final names = FutureProvider.autoDispose.family<Map, String>(
+  (ref, q) async =>
+      await ref.watch(publicApi).request(['name', q], query: {'limit': '40'}),
+);
+final related = FutureProvider.autoDispose.family<Map, String>(
+  (ref, q) async => await ref
+      .watch(publicApi)
+      .request(['related', q], query: {'with_sheet_links': '0'}),
+);
+final previewText = FutureProvider.autoDispose.family<Map, String>(
+  (ref, q) async => await ref
+      .watch(publicApi)
+      .request(['texts', q], query: {'context': '0', 'commentary': '0'}),
+);
+final bookShape = FutureProvider.autoDispose.family<List<Map>, String>((
+  ref,
+  q,
+) async {
+  final api = ref.watch(publicApi);
+  final data = await Future.wait([
+    api.request(['shape', q]),
+    api.request(['v2', 'raw', 'index', q]),
+  ]);
+  final address = <String, String>{};
+  void schema(Map node, String title) {
+    if (node['addressTypes'] case final List types) {
+      if (types.isNotEmpty) address[title] = types.first;
+    }
+    for (final child in (node['nodes'] as List? ?? []).whereType<Map>()) {
+      final name = (child['titles'] as List? ?? [])
+          .where((v) => v['primary'] == true && v['lang'] == 'en')
+          .firstOrNull?['text'];
+      schema(
+        child,
+        child['default'] == true || name == null ? title : '$title, $name',
+      );
+    }
+  }
+
+  schema(data[1]['schema'], data[1]['title']);
+  Iterable<Map> leaves(List nodes) sync* {
+    for (final node in nodes.whereType<Map>()) {
+      final chapters = node['chapters'];
+      if (chapters is List && chapters.isNotEmpty && chapters.first is Map) {
+        yield* leaves(chapters);
+      } else if (node['title'] is String) {
+        yield {...node, 'talmud': address[node['title']] == 'Talmud'};
+      }
+    }
+  }
+
+  return leaves(data.first as List).toList();
+});
+
+typedef SearchQuery = ({
+  String term,
+  String type,
+  String paths,
+  bool exact,
+  bool chronological,
+  int page,
+  String lang,
+});
+final searchHits = FutureProvider.autoDispose.family<List, SearchQuery>((
+  ref,
+  q,
+) async {
+  final api = ref.watch(publicApi);
+  final paths = q.paths.split('|').where((s) => s.isNotEmpty).toList();
+  final sheet = q.type == 'sheet';
+  final data = await api.request(
+    ['search-wrapper'],
+    body: {
+      'query': q.term,
+      'type': sheet ? 'sheet' : 'text',
+      'field': sheet
+          ? 'content'
+          : q.exact
+          ? 'exact'
+          : 'naive_lemmatizer',
+      'source_proj': ['ref', 'heRef', 'categories', 'title', 'sheetId', 'lang'],
+      'start': q.page * 30,
+      'size': 30,
+      'filters': [...paths, if (q.lang.isNotEmpty) q.lang],
+      'filter_fields': [
+        for (final _ in paths) 'path',
+        if (q.lang.isNotEmpty) 'lang',
+      ],
+      'aggs': [],
+      'sort_method': q.chronological ? 'sort' : 'score',
+      'sort_fields': [if (q.chronological) sheet ? 'dateCreated' : 'comp_date'],
+    },
+  );
+  return data['hits']['hits'] as List;
+});
+
+const tanakhBooks = {
+  'Genesis': 50,
+  'Exodus': 40,
+  'Leviticus': 27,
+  'Numbers': 36,
+  'Deuteronomy': 34,
+  'Joshua': 24,
+  'Judges': 21,
+  'I Samuel': 31,
+  'II Samuel': 24,
+  'I Kings': 22,
+  'II Kings': 25,
+  'Isaiah': 66,
+  'Jeremiah': 52,
+  'Ezekiel': 48,
+  'Hosea': 14,
+  'Joel': 4,
+  'Amos': 9,
+  'Obadiah': 1,
+  'Jonah': 4,
+  'Micah': 7,
+  'Nahum': 3,
+  'Habakkuk': 3,
+  'Zephaniah': 3,
+  'Haggai': 2,
+  'Zechariah': 14,
+  'Malachi': 3,
+  'Psalms': 150,
+  'Proverbs': 31,
+  'Job': 42,
+  'Song of Songs': 8,
+  'Ruth': 4,
+  'Lamentations': 5,
+  'Ecclesiastes': 12,
+  'Esther': 10,
+  'Daniel': 12,
+  'Ezra': 10,
+  'Nehemiah': 13,
+  'I Chronicles': 29,
+  'II Chronicles': 36,
+};
+List<String> planDay(int day) {
+  final all = [
+    for (final book in tanakhBooks.entries)
+      for (var i = 1; i <= book.value; i++) '${book.key} $i',
+  ];
+  final d = day.clamp(0, 364);
+  return all.sublist(d * all.length ~/ 365, (d + 1) * all.length ~/ 365);
+}

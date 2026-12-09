@@ -1,19 +1,38 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
-import 'package:hooks_riverpod/hooks_riverpod.dart';
-
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:kosher_dart/kosher_dart.dart';
+import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
+import 'package:sembast/sembast.dart';
 
-import 'library.dart';
 import 'i18n/strings.g.dart';
+import 'library.dart';
+import 'study_data.dart';
+part 'discovery.dart';
+part 'reader.dart';
+part 'personal.dart';
 
-const ink = Color(0xff183c36);
-const paper = Color(0xfffaf8f1);
-const gold = Color(0xffc4a66c);
-const serif = TextStyle(fontFamily: 'serif', color: ink);
-
+const navy = Color(0xff1f3a5f),
+    paper = Color(0xfff7f3ea),
+    ivory = Color(0xfffffdf8),
+    line = Color(0xffe4dccb),
+    amber = Color(0xff8a5a14),
+    ink = Color(0xff1c1a17);
+const serif = TextStyle(
+  fontFamily: 'Frank Ruhl Libre',
+  fontSize: 22,
+  fontWeight: FontWeight.w600,
+  color: ink,
+);
+const inset = EdgeInsets.symmetric(horizontal: 20, vertical: 12);
+bool he(BuildContext c) => TranslationProvider.of(c).locale == AppLocale.he;
+final formatter = HebrewDateFormatter()..hebrewFormat = true;
+String number(BuildContext c, int n) =>
+    he(c) && n > 0 && n < 1000 ? formatter.formatHebrewNumber(n) : '$n';
 void main() =>
     runApp(TranslationProvider(child: const ProviderScope(child: ReaderApp())));
 
@@ -22,27 +41,250 @@ class ReaderApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: context.t.app,
+    debugShowCheckedModeBanner: false,
     locale: TranslationProvider.of(context).flutterLocale,
     supportedLocales: AppLocaleUtils.supportedLocales,
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    debugShowCheckedModeBanner: false,
     theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: ink, surface: paper),
+      fontFamily: 'Heebo',
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: navy,
+        surface: ivory,
+      ).copyWith(primary: navy, secondary: amber, onSurface: ink),
       scaffoldBackgroundColor: paper,
-      dividerColor: const Color(0xffdad7ca),
       appBarTheme: const AppBarTheme(
         backgroundColor: paper,
         foregroundColor: ink,
+        centerTitle: false,
+        titleTextStyle: TextStyle(
+          fontFamily: 'Frank Ruhl Libre',
+          fontSize: 30,
+          fontWeight: FontWeight.bold,
+          color: ink,
+        ),
+      ),
+      dividerColor: line,
+      cardTheme: CardThemeData(
+        color: ivory,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: line),
+        ),
+      ),
+      navigationBarTheme: const NavigationBarThemeData(
+        backgroundColor: ivory,
+        indicatorColor: Colors.transparent,
+        height: 70,
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: ivory,
+        selectedColor: navy,
+        showCheckmark: false,
+        shape: const StadiumBorder(),
+        side: const BorderSide(color: line),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: ivory,
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: line),
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: line),
+        ),
       ),
     ),
     home: const LibraryPage(),
   );
 }
 
-void openText(BuildContext context, String reference) {
-  Navigator.push(
-    context,
-    MaterialPageRoute<void>(builder: (_) => ReaderPage(initial: reference)),
+void push(BuildContext c, Widget page) =>
+    Navigator.push(c, MaterialPageRoute<void>(builder: (_) => page));
+void openText(BuildContext c, String reference, {int? index}) =>
+    push(c, ReaderPage(reference: reference, index: index));
+Widget shell(Widget child) => Center(
+  child: ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 840),
+    child: child,
+  ),
+);
+Widget panel(Widget child, {Color color = ivory}) => Container(
+  width: double.infinity,
+  padding: const EdgeInsets.all(16),
+  decoration: BoxDecoration(
+    color: color,
+    borderRadius: BorderRadius.circular(16),
+    border: Border.all(color: line),
+  ),
+  child: child,
+);
+Widget section(String title, [String? link, VoidCallback? action]) => Row(
+  children: [
+    Expanded(
+      child: Text(
+        title,
+        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
+      ),
+    ),
+    if (link != null) TextButton(onPressed: action, child: Text(link)),
+  ],
+);
+Widget choices(List<String> labels, int selected, ValueChanged<int> change) =>
+    SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        spacing: 7,
+        children: [
+          for (var i = 0; i < labels.length; i++)
+            ChoiceChip(
+              label: Text(
+                labels[i],
+                style: TextStyle(color: i == selected ? Colors.white : ink),
+              ),
+              selected: i == selected,
+              onSelected: (_) => change(i),
+            ),
+        ],
+      ),
+    );
+Widget textTabs(List<String> labels, int selected, ValueChanged<int> change) =>
+    SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (var i = 0; i < labels.length; i++)
+            Semantics(
+              selected: selected == i,
+              button: true,
+              child: InkWell(
+                onTap: () => change(i),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        color: selected == i ? navy : line,
+                        width: selected == i ? 3 : 1,
+                      ),
+                    ),
+                  ),
+                  child: Text(
+                    labels[i],
+                    style: TextStyle(
+                      color: selected == i ? navy : ink,
+                      fontWeight: selected == i
+                          ? FontWeight.bold
+                          : FontWeight.normal,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+Widget asyncBody<T>(
+  AsyncValue<T> value,
+  Widget Function(T) data,
+  VoidCallback retry,
+) => value.when(
+  data: data,
+  loading: () => const LinearProgressIndicator(),
+  error: (_, _) => ListTile(
+    title: Text(t.loadError),
+    trailing: TextButton(onPressed: retry, child: Text(t.retry)),
+  ),
+);
+Widget empty([String? msg]) =>
+    Padding(padding: const EdgeInsets.all(18), child: Text(msg ?? t.empty));
+Widget sheetHeading(BuildContext c, String text) => Padding(
+  padding: inset,
+  child: Row(
+    children: [
+      Expanded(child: Text(text, style: serif)),
+      IconButton(
+        tooltip: c.t.close,
+        onPressed: () => Navigator.pop(c),
+        icon: const Icon(Icons.close),
+      ),
+    ],
+  ),
+);
+Future<T?> sheet<T>(BuildContext c, Widget child) => showModalBottomSheet<T>(
+  context: c,
+  isScrollControlled: true,
+  showDragHandle: true,
+  useSafeArea: true,
+  backgroundColor: ivory,
+  builder: (sheetContext) => Padding(
+    padding: EdgeInsets.only(
+      bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+    ),
+    child: FractionallySizedBox(heightFactor: .82, child: shell(child)),
+  ),
+);
+Future<void> writeLocal(
+  BuildContext c,
+  WidgetRef ref,
+  Future<void> Function(Database) run,
+) async {
+  try {
+    await run(await ref.read(database.future));
+  } catch (_) {
+    if (c.mounted) {
+      ScaffoldMessenger.of(c)
+          .showSnackBar(SnackBar(content: Text(c.t.saveError)));
+    }
+  }
+}
+
+List<Json> byKind(List<Json> rows, String kind) =>
+    rows.where((r) => r['kind'] == kind).toList();
+const featuredTopics = [
+  ('chanukkah', 'חנוכה', 'Chanukkah'),
+  ('teshuvah', 'תשובה', 'Teshuvah'),
+  ('shabbat', 'שבת', 'Shabbat'),
+  ('prayer', 'תפילה', 'Prayer'),
+  ('love-your-neighbor-as-yourself', 'אהבת הבריות', 'Love of others'),
+  ('tzedakah', 'צדקה', 'Tzedakah'),
+];
+
+class _Destination extends Notifier<int> {
+  @override
+  int build() => 0;
+  void select(int value) => state = value;
+}
+
+final _destination = NotifierProvider<_Destination, int>(_Destination.new);
+List<String> _labels(Translations t) => [
+  t.library,
+  t.topics,
+  t.find,
+  t.saved,
+  t.progress,
+];
+Widget _navigation(BuildContext c, int active, ValueChanged<int> select) {
+  final labels = _labels(c.t);
+  const icons = [
+    Icons.menu_book_outlined,
+    Icons.tag,
+    Icons.search,
+    Icons.bookmark_border,
+    Icons.bar_chart,
+  ];
+  return NavigationBar(
+    selectedIndex: active,
+    onDestinationSelected: select,
+    destinations: [
+      for (var i = 0; i < labels.length; i++)
+        NavigationDestination(icon: Icon(icons[i]), label: labels[i]),
+    ],
   );
 }
 
@@ -50,602 +292,267 @@ class LibraryPage extends HookConsumerWidget {
   const LibraryPage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tab = ref.watch(_destination);
+    final select = ref.read(_destination.notifier).select;
     final t = context.t;
-    final isHebrew = TranslationProvider.of(context).locale == AppLocale.he;
-    final tab = useState(0);
-    final query = useTextEditingController();
-    final input = useListenable(query).text.trim().toLowerCase();
-    final selected = useState<String?>(null);
-    final books = ref.watch(catalog);
-    final matches = useMemoized(
-      () => (books.value ?? const <Book>[])
-          .where(
-            (b) =>
-                (selected.value == null || b.category == selected.value) &&
-                (b.title.toLowerCase().contains(input) ||
-                    b.hebrew.contains(input)),
-          )
-          .toList(),
-      [books.value, selected.value, input],
+    final labels = _labels(t);
+    final chosenLocale = ref.watch(
+      entries.select(
+        (s) => s.value
+            ?.where((r) => r['id'] == 'preference/interface')
+            .firstOrNull?['locale'],
+      ),
     );
-    final categories = useMemoized(
-      () => {
-        for (final b in books.value ?? const <Book>[]) b.category: b.heCategory,
-      },
-      [books.value],
-    );
-    final saved = ref.watch(savedRefs);
-    final library = tab.value == 0;
+    useEffect(() {
+      if (chosenLocale is String &&
+          chosenLocale != LocaleSettings.currentLocale.languageCode) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) LocaleSettings.setLocaleRaw(chosenLocale);
+        });
+      }
+      return null;
+    }, [chosenLocale]);
     return Scaffold(
       appBar: AppBar(
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
+        toolbarHeight: tab == 0 ? 80 : 56,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.auto_stories_outlined),
-            SizedBox(width: 10),
-            Text(t.app, style: TextStyle(fontFamily: 'serif', fontSize: 24)),
+            if (tab == 0)
+              Text(
+                _greeting(context),
+                style: const TextStyle(
+                  fontFamily: 'Heebo',
+                  fontSize: 14,
+                  color: Color(0xff5e5850),
+                ),
+              ),
+            Text(labels[tab]),
           ],
         ),
         actions: [
+          if (tab == 2)
+            TextButton(onPressed: () => select(0), child: Text(t.cancel)),
           IconButton(
             tooltip: t.locale,
             icon: const Icon(Icons.language),
-            onPressed: () => LocaleSettings.setLocale(
-              isHebrew ? AppLocale.en : AppLocale.he,
-            ),
-          ),
-        ],
-        centerTitle: false,
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1),
-        ),
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab.value,
-        onDestinationSelected: (i) => tab.value = i,
-        destinations: [
-          NavigationDestination(
-            icon: Icon(Icons.local_library_outlined),
-            label: t.library,
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.bookmarks_outlined),
-            label: t.saved,
+            onPressed: () async {
+              final locale = he(context) ? AppLocale.en : AppLocale.he;
+              await LocaleSettings.setLocale(locale);
+              if (context.mounted) {
+                await writeLocal(
+                  context,
+                  ref,
+                  (db) => putEntry(db, 'preference', 'interface', {
+                    'locale': locale.languageCode,
+                  }),
+                );
+              }
+            },
           ),
         ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 960),
-          child: CustomScrollView(
-            key: PageStorageKey(tab.value),
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-                sliver: SliverList.list(
-                  children: [
-                    if (library)
-                      Container(
-                        decoration: BoxDecoration(
-                          color: ink,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: Stack(
-                          children: [
-                            const Positioned.fill(
-                              child: CustomPaint(painter: _ArchPainter()),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    t.room,
-                                    style: TextStyle(
-                                      color: gold,
-                                      letterSpacing: 2,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 18),
-                                  Text(
-                                    t.beginning,
-                                    style: TextStyle(
-                                      color: paper,
-                                      fontFamily: 'serif',
-                                      fontSize: 33,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 14),
-                                  OutlinedButton.icon(
-                                    onPressed: () =>
-                                        openText(context, 'Genesis 1'),
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: paper,
-                                      side: const BorderSide(color: gold),
-                                    ),
-                                    icon: const Icon(Icons.menu_book, size: 16),
-                                    label: Text(t.genesis),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    Text(
-                      library ? t.explore : t.savedPassages,
-                      style: serif.copyWith(fontSize: 30, height: 2.2),
-                    ),
-                    if (library) ...[
-                      TextField(
-                        controller: query,
-                        textInputAction: TextInputAction.search,
-                        decoration: InputDecoration(
-                          prefixIcon: const Icon(Icons.search),
-                          hintText: t.search,
-                          border: const OutlineInputBorder(),
-                          suffixIcon: input.isEmpty
-                              ? null
-                              : IconButton(
-                                  onPressed: query.clear,
-                                  icon: const Icon(Icons.clear),
-                                  tooltip: t.clear,
-                                ),
-                        ),
-                      ),
-                      if (categories.isNotEmpty)
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            child: Row(
-                              children: [
-                                for (final name in <String?>[
-                                  null,
-                                  ...categories.keys,
-                                ])
-                                  Padding(
-                                    padding: const EdgeInsets.only(right: 8),
-                                    child: ChoiceChip(
-                                      label: Text(
-                                        name == null
-                                            ? t.all
-                                            : isHebrew
-                                            ? categories[name]!
-                                            : name,
-                                      ),
-                                      selected: selected.value == name,
-                                      onSelected: (_) => selected.value = name,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                    ] else
-                      Text(t.offline),
-                  ],
-                ),
-              ),
-              if (library)
-                books.when(
-                  data: (_) => matches.isEmpty
-                      ? _message(t.noTitles)
-                      : _rows(
-                          matches.length,
-                          (i) => ListTile(
-                            title: Text(
-                              isHebrew ? matches[i].hebrew : matches[i].title,
-                              style: serif.copyWith(fontSize: 20),
-                            ),
-                            subtitle: Text(
-                              isHebrew
-                                  ? matches[i].heCategory
-                                  : matches[i].category,
-                            ),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () => openText(context, matches[i].title),
-                          ),
-                        ),
-                  error: (_, _) =>
-                      _retry(t.libraryError, () => ref.invalidate(catalog)),
-                  loading: _loading,
-                )
-              else
-                saved.when(
-                  data: (keys) => keys.isEmpty
-                      ? _message(t.saveHint)
-                      : _rows(
-                          keys.length,
-                          (i) => ListTile(
-                            leading: const Icon(Icons.offline_pin_outlined),
-                            title: Text(
-                              isHebrew ? keys[i].hebrew : keys[i].reference,
-                            ),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () => openText(context, keys[i].reference),
-                          ),
-                        ),
-                  error: (_, _) =>
-                      _retry(t.savedError, () => ref.invalidate(savedRefs)),
-                  loading: _loading,
-                ),
-            ],
-          ),
-        ),
-      ),
+      bottomNavigationBar: _navigation(context, tab, select),
+      body: shell(switch (tab) {
+        0 => _Home(change: select),
+        1 => const _Topics(),
+        2 => const _Search(),
+        3 => const _Saved(),
+        _ => const _Progress(),
+      }),
     );
   }
 }
 
-Widget _rows(int count, Widget Function(int) row) => SliverPadding(
-  padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-  sliver: SliverList.separated(
-    itemCount: count,
-    itemBuilder: (_, i) => row(i),
-    separatorBuilder: (_, _) => const Divider(height: 1),
-  ),
-);
-Widget _message(String text) => SliverToBoxAdapter(
-  child: Padding(padding: const EdgeInsets.all(24), child: Text(text)),
-);
-Widget _loading() => const SliverToBoxAdapter(child: LinearProgressIndicator());
-Widget _retry(String text, VoidCallback retry) => SliverToBoxAdapter(
-  child: ListTile(
-    title: Text(text),
-    trailing: TextButton(onPressed: retry, child: Text(t.retry)),
-  ),
-);
-
-class _ArchPainter extends CustomPainter {
-  const _ArchPainter();
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = const Color(0xff416158)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
-    final x = size.width + 8;
-    for (double r = 25; r < math.min(240, size.width * .43); r += 11) {
-      canvas.drawPath(
-        Path()
-          ..moveTo(x - r, size.height)
-          ..lineTo(x - r, size.height * .68)
-          ..arcToPoint(
-            Offset(x + r, size.height * .68),
-            radius: Radius.circular(r),
-          ),
-        paint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_ArchPainter oldDelegate) => false;
-}
-
-enum Language { hebrew, both, english }
-
-void showCommentaries(
-  BuildContext context,
-  Passage passage,
-  int index,
-  Language language,
-) {
-  showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (_) => FractionallySizedBox(
-      heightFactor: .78,
-      child: SafeArea(
-        child: _CommentaryPanel(
-          passage: passage,
-          index: index,
-          language: language,
-        ),
-      ),
-    ),
+String _greeting(BuildContext c) {
+  final now = DateTime.now();
+  final date = (HebrewDateFormatter()..hebrewFormat = he(c)).format(
+    JewishDate.fromDateTime(now),
+    pattern: 'dd MM',
   );
+  final t = c.t;
+  return '${now.hour < 12
+      ? t.morning
+      : now.hour < 18
+      ? t.afternoon
+      : t.evening} · $date';
 }
 
-class _CommentaryPanel extends ConsumerWidget {
-  const _CommentaryPanel({
-    required this.passage,
-    required this.index,
-    required this.language,
-  });
-  final Passage passage;
-  final int index;
-  final Language language;
+class _Home extends ConsumerWidget {
+  const _Home({required this.change});
+  final ValueChanged<int> change;
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.t;
-    final hebrew = TranslationProvider.of(context).locale == AppLocale.he;
-    final source = passage.segmentRef(index);
-    final provider = commentaries(source);
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Text(
-              '${t.commentaries} · ${hebrew ? '${passage.heReference}:${index + 1}' : source}',
-              style: serif.copyWith(fontSize: 24),
+  Widget build(BuildContext c, WidgetRef ref) {
+    final t = c.t;
+    final rows = ref.watch(entries).value ?? [];
+    final visits = byKind(rows, 'visit');
+    final first = visits.firstOrNull;
+    final label = first == null
+        ? (he(c) ? 'בראשית א׳' : 'Genesis 1')
+        : recordTitle(c, first);
+    final reads = byKind(
+      rows,
+      'read',
+    ).where((r) => r['book'] == (first?['book'] ?? 'Genesis')).length;
+    final total = first?['total'] as int? ?? 50;
+    return ListView(
+      padding: inset,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.search),
+                label: Text(t.librarySearch),
+                onPressed: () => change(2),
+              ),
             ),
+            const SizedBox(width: 8),
+            FilledButton(onPressed: () => jump(c), child: Text(t.jump)),
+          ],
+        ),
+        section(t.resume, t.allProgress, () => change(4)),
+        panel(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(label, style: serif.copyWith(fontSize: 24)),
+                        Text(
+                          first == null
+                              ? t.firstStudy
+                              : '${t.stopped} · ${t.verse} ${number(c, (first['index'] as int) + 1)} · ${dateLabel(c, first)}',
+                        ),
+                      ],
+                    ),
+                  ),
+                  FilledButton(
+                    onPressed: () => openText(
+                      c,
+                      first?['ref'] as String? ?? 'Genesis 1',
+                      index: first?['index'] as int?,
+                    ),
+                    child: Text(first == null ? t.genesis : t.continueReading),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              LinearProgressIndicator(
+                value: total > 0 ? (reads / total).clamp(0, 1) : 0,
+                color: navy,
+                backgroundColor: line,
+              ),
+              Text(
+                total > 0
+                    ? '$reads / $total ${t.chapters} · ${(100 * reads / total).round()}%'
+                    : '$reads ${t.chapters}',
+                style: const TextStyle(color: Color(0xff5e5850), fontSize: 12),
+              ),
+            ],
           ),
         ),
-        ref
-            .watch(provider)
-            .when(
-              loading: _loading,
-              error: (_, _) =>
-                  _retry(t.linksError, () => ref.invalidate(provider)),
-              data: (comments) => comments.isEmpty
-                  ? _message(t.noComments)
-                  : _rows(comments.length, (i) {
-                      final item = comments[i];
-                      final showHe =
-                          item.hebrew.isNotEmpty &&
-                          (language != Language.english ||
-                              item.english.isEmpty);
-                      final showEn =
-                          item.english.isNotEmpty &&
-                          (language != Language.hebrew || item.hebrew.isEmpty);
-                      return Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              hebrew ? item.heTitle : item.title,
-                              style: serif.copyWith(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            if (showHe)
-                              SelectableText(
-                                item.hebrew,
-                                textDirection: TextDirection.rtl,
-                                style: serif.copyWith(
-                                  fontSize: 20,
-                                  height: 1.55,
-                                ),
-                              ),
-                            if (showEn)
-                              SelectableText(
-                                item.english,
-                                textDirection: TextDirection.ltr,
-                                style: serif.copyWith(
-                                  fontSize: 18,
-                                  height: 1.5,
-                                ),
-                              ),
-                            if (!showHe && !showEn) Text(t.missing),
-                          ],
-                        ),
-                      );
-                    }),
+        for (final v
+            in visits.skip(1).where((v) => v['book'] != first?['book']).take(1))
+          ListTile(
+            title: Text(recordTitle(c, v)),
+            trailing: Builder(
+              builder: (_) {
+                final count = v['total'] as int? ?? 0;
+                final done = byKind(
+                  rows,
+                  'read',
+                ).where((r) => r['book'] == v['book']).length;
+                final fraction = count > 0
+                    ? (done / count).clamp(0, 1).toDouble()
+                    : 0.0;
+                return SizedBox(
+                  width: 90,
+                  child: Row(
+                    children: [
+                      Expanded(child: LinearProgressIndicator(value: fraction)),
+                      const SizedBox(width: 5),
+                      Text('${(100 * fraction).round()}%'),
+                    ],
+                  ),
+                );
+              },
             ),
+            onTap: () =>
+                openText(c, v['ref'] as String, index: v['index'] as int),
+          ),
+        const SizedBox(height: 20),
+        section(t.daily),
+        const SizedBox(height: 8),
+        asyncBody(
+          ref.watch(calendar),
+          (items) => Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 10,
+            children: [
+              for (final x in items)
+                Expanded(
+                  child: InkWell(
+                    onTap: () => openText(c, calendarReference(x)),
+                    child: panel(
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(bilingual(x['title'], he(c))),
+                          Text(
+                            bilingual(x['displayValue'], he(c)),
+                            style: serif,
+                          ),
+                          if (x['heRef'] is String ||
+                              x['title']['en'] == 'Daf Yomi')
+                            Text(
+                              x['title']['en'] == 'Daf Yomi'
+                                  ? t.babylonianTalmud
+                                  : (he(c) ? x['heRef'] : x['ref']) as String,
+                              maxLines: 2,
+                            ),
+                        ],
+                      ),
+                      color: x['title']['en'] == 'Daf Yomi'
+                          ? const Color(0xffe3e8ee)
+                          : const Color(0xffeae2d0),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          () => ref.invalidate(calendar),
+        ),
+        section(t.discover, t.allTopics, () => change(1)),
+        Wrap(
+          spacing: 7,
+          children: [
+            for (final x in featuredTopics)
+              ActionChip(
+                label: Text(he(c) ? x.$2 : x.$3),
+                onPressed: () => push(c, _Topic(slug: x.$1)),
+              ),
+          ],
+        ),
+        TextButton.icon(
+          onPressed: () => jump(c, choose: true),
+          icon: const Icon(Icons.library_books),
+          label: Text(t.browse),
+        ),
       ],
     );
   }
 }
 
-class ReaderPage extends HookConsumerWidget {
-  const ReaderPage({super.key, required this.initial});
-  final String initial;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.t;
-    final isHebrew = TranslationProvider.of(context).locale == AppLocale.he;
-    final current = useState(initial);
-    final mode = useState(Language.hebrew);
-    final result = ref.watch(passage(current.value));
-    final saved = ref.watch(savedRefs);
-    final busy = useState(false);
-    final text = result.value;
-    final hasCopy =
-        saved.value?.any((key) => key.reference == text?.reference) ?? false;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          (isHebrew ? text?.heReference : text?.reference) ?? t.reading,
-          style: serif,
-        ),
-        actions: [
-          if (text != null)
-            TextButton.icon(
-              icon: Icon(hasCopy ? Icons.bookmark : Icons.bookmark_border),
-              label: Text(hasCopy ? t.isSaved : t.save),
-              onPressed: busy.value || !saved.hasValue
-                  ? null
-                  : () async {
-                      busy.value = true;
-                      try {
-                        await setSaved(
-                          await ref.read(database.future),
-                          text,
-                          !hasCopy,
-                        );
-                      } catch (_) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(
-                            context,
-                          ).showSnackBar(SnackBar(content: Text(t.saveError)));
-                        }
-                      } finally {
-                        if (context.mounted) busy.value = false;
-                      }
-                    },
-            ),
-        ],
-      ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
-          child: CustomScrollView(
-            key: ValueKey(current.value),
-            slivers: [
-              ...result.when(
-                data: (p) {
-                  final n = math.max(p.hebrew.length, p.english.length);
-                  return <Widget>[
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              isHebrew ? p.heReference : p.reference,
-                              style: serif.copyWith(fontSize: 32),
-                            ),
-                            const SizedBox(height: 12),
-                            Wrap(
-                              spacing: 8,
-                              children: [
-                                for (final lang in Language.values)
-                                  ChoiceChip(
-                                    label: Text(switch (lang) {
-                                      Language.both => t.both,
-                                      Language.hebrew => t.hebrew,
-                                      Language.english => t.english,
-                                    }),
-                                    selected: mode.value == lang,
-                                    onSelected: (_) => mode.value = lang,
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    _message(t.commentHint),
-                    if (n == 0 ||
-                        mode.value == Language.hebrew &&
-                            p.hebrew.every((s) => s.isEmpty) ||
-                        mode.value == Language.english &&
-                            p.english.every((s) => s.isEmpty))
-                      _message(t.missing)
-                    else
-                      _rows(
-                        n,
-                        (i) => InkWell(
-                          onTap: () =>
-                              showCommentaries(context, p, i, mode.value),
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(child: Text('${i + 1}')),
-                                    TextButton.icon(
-                                      icon: const Icon(
-                                        Icons.forum_outlined,
-                                        size: 16,
-                                      ),
-                                      onPressed: () => showCommentaries(
-                                        context,
-                                        p,
-                                        i,
-                                        mode.value,
-                                      ),
-                                      label: Text(
-                                        t.commentaries,
-                                        style: const TextStyle(
-                                          color: Color(0xff79633d),
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                if (mode.value != Language.english &&
-                                    i < p.hebrew.length)
-                                  SelectableText(
-                                    p.hebrew[i],
-                                    onTap: () => showCommentaries(
-                                      context,
-                                      p,
-                                      i,
-                                      mode.value,
-                                    ),
-                                    textDirection: TextDirection.rtl,
-                                    style: serif.copyWith(
-                                      fontSize: 25,
-                                      height: 1.6,
-                                    ),
-                                  ),
-                                if (mode.value != Language.hebrew &&
-                                    i < p.english.length)
-                                  SelectableText(
-                                    p.english[i],
-                                    onTap: () => showCommentaries(
-                                      context,
-                                      p,
-                                      i,
-                                      mode.value,
-                                    ),
-                                    textDirection: TextDirection.ltr,
-                                    style: serif.copyWith(
-                                      fontSize: 19,
-                                      height: 1.55,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    _message(
-                      [
-                        t.source,
-                        isHebrew ? p.heVersions : p.versions,
-                      ].where((s) => s.isNotEmpty).join(' · '),
-                    ),
-                    SliverToBoxAdapter(
-                      child: SafeArea(
-                        top: false,
-                        child: Wrap(
-                          alignment: WrapAlignment.spaceAround,
-                          children: [
-                            if (p.previous != null)
-                              TextButton(
-                                onPressed: () => current.value = p.previous!,
-                                child: Text(t.previous),
-                              ),
-                            if (p.next != null)
-                              TextButton(
-                                onPressed: () => current.value = p.next!,
-                                child: Text(t.next),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ];
-                },
-                error: (_, _) => [
-                  _retry(
-                    t.openError,
-                    () => ref.invalidate(passage(current.value)),
-                  ),
-                ],
-                loading: () => [_loading()],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+String recordTitle(BuildContext c, Json r) =>
+    '${he(c) ? r['he'] ?? r['ref'] : r['ref']}';
+String dateLabel(BuildContext c, Json r) {
+  final date = DateTime.fromMillisecondsSinceEpoch(r['time'] as int);
+  return DateUtils.isSameDay(date, DateTime.now())
+      ? c.t.sameDay
+      : MaterialLocalizations.of(c).formatShortDate(date);
 }

@@ -41,13 +41,27 @@ Future<Uint8List> _get(http.Client client, Uri uri) async {
 }
 
 class Book {
-  const Book(this.title, this.hebrew, this.category, this.heCategory);
+  const Book(
+    this.title,
+    this.hebrew,
+    this.category,
+    this.heCategory, [
+    this.searchPath = '',
+    this.isCommentary = false,
+  ]);
+  final String searchPath;
+  final bool isCommentary;
   final String title, hebrew, category, heCategory;
 }
 
 List<Book> parseCatalog(Uint8List bytes) {
   final books = <Book>[];
-  void visit(List nodes, String category, String heCategory) {
+  void visit(
+    List nodes,
+    String category,
+    String heCategory,
+    List<String> path,
+  ) {
     for (final node in nodes.whereType<Map>()) {
       if (node['contents'] case final List children) {
         visit(
@@ -56,14 +70,26 @@ List<Book> parseCatalog(Uint8List bytes) {
           category.isEmpty
               ? node['heCategory'] ?? node['category']
               : heCategory,
+          node['searchRoot'] != null
+              ? [node['searchRoot']]
+              : [...path, node['category']],
         );
       } else if (node['title'] case final String title) {
-        books.add(Book(title, node['heTitle'] ?? title, category, heCategory));
+        books.add(
+          Book(
+            title,
+            node['heTitle'] ?? title,
+            category,
+            heCategory,
+            [...path, title].join('/'),
+            node['dependence'] == 'Commentary',
+          ),
+        );
       }
     }
   }
 
-  visit(jsonDecode(utf8.decode(bytes)), '', '');
+  visit(jsonDecode(utf8.decode(bytes)), '', '', []);
   return books;
 }
 
@@ -87,18 +113,31 @@ class Passage {
     this.previous,
     this.heReference,
     this.singleLevel,
-    this.heVersions,
-  );
+    this.heVersions, {
+    this.book = '',
+    this.heBook = '',
+    this.chapterCount = 0,
+    this.path = '',
+    this.focus = 0,
+  });
   final String reference, versions;
   final List<String> english, hebrew;
   final String? next, previous;
   final String heReference, heVersions;
   final bool singleLevel;
+  final String book, heBook, path;
+  final int chapterCount, focus;
+  String get bookKey =>
+      book.isEmpty ? reference.replaceFirst(RegExp(r' \d\S*$'), '') : book;
   String segmentRef(int index) =>
       '$reference${singleLevel ? ' ' : ':'}${index + 1}';
 
   Json toMap() => {
     'reference': reference,
+    'book': book,
+    'heBook': heBook,
+    'chapterCount': chapterCount,
+    'path': path,
     'heReference': heReference,
     'singleLevel': singleLevel,
     'heVersions': heVersions,
@@ -118,12 +157,26 @@ class Passage {
     row['heReference'] as String? ?? row['reference'] as String,
     row['singleLevel'] == true,
     row['heVersions'] as String? ?? row['versions'] as String,
+    book: row['book'] as String? ?? '',
+    heBook: row['heBook'] as String? ?? '',
+    chapterCount: row['chapterCount'] as int? ?? 0,
+    path: row['path'] as String? ?? '',
   );
 }
 
 Passage parsePassage(Uint8List bytes) {
   final row = jsonDecode(utf8.decode(bytes)) as Map;
   if (row['error'] != null) throw FormatException(row['error'].toString());
+  final depth = row['textDepth'] as int? ?? 2;
+  final lengths = row['lengths'] as List? ?? [];
+  // Complex indexes report the size of the current node, not the whole work.
+  final count = row['isComplex'] == true
+      ? 0
+      : depth == 1
+      ? 1
+      : depth >= 2 && lengths.length >= depth - 1
+      ? lengths[depth - 2] as int? ?? 0
+      : 0;
   List<String> lines(dynamic value) {
     final list = value is List ? value : [if (value is String) value];
     return list.map<String>((line) {
@@ -156,6 +209,19 @@ Passage parsePassage(Uint8List bytes) {
       row['heVersionTitleInHebrew'] ?? row['heVersionTitle'],
       row['versionTitleInHebrew'] ?? row['versionTitle'],
     ].whereType<String>().where((s) => s.isNotEmpty).join(' · '),
+    book: row['indexTitle'] ?? '',
+    heBook: row['heIndexTitle'] ?? '',
+    chapterCount: count,
+    path: [
+      ...?row['categories'],
+      if (row['indexTitle'] != null) row['indexTitle'],
+    ].join('/'),
+    focus:
+        row['sections'] is List &&
+            row['sections'].length == row['textDepth'] &&
+            row['sections'].last is int
+        ? row['sections'].last - 1
+        : 0,
   );
 }
 
@@ -164,6 +230,9 @@ typedef Commentary = ({
   String heTitle,
   String hebrew,
   String english,
+  String author,
+  String heAuthor,
+  String period,
 });
 
 List<Commentary> parseCommentaries(Uint8List bytes) {
@@ -183,6 +252,18 @@ List<Commentary> parseCommentaries(Uint8List bytes) {
           heTitle: (link['sourceHeRef'] ?? link['sourceRef']) as String,
           hebrew: plain(link['he']),
           english: plain(link['text']),
+          author:
+              link['collectiveTitle']?['en'] ??
+              link['index_title'] ??
+              link['sourceRef'],
+          heAuthor:
+              link['collectiveTitle']?['he'] ??
+              link['heTitle'] ??
+              link['sourceHeRef'] ??
+              link['sourceRef'],
+          period: link['compDate'] is List
+              ? (link['compDate'] as List).join('–')
+              : '',
         ),
   ];
 }
