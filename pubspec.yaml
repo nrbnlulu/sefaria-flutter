@@ -1,0 +1,31 @@
+name: sefaria_reader
+description: A bilingual Flutter reader for Sefaria with offline passage storage.
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.13.7
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_hooks: ^0.21.4
+  flutter_localizations:
+    sdk: flutter
+  hooks_riverpod: ^3.5.0
+  html: ^0.15.7
+  http: ^1.6.0
+  path: ^1.9.1
+  path_provider: ^2.1.6
+  sembast: ^3.10.1
+  sembast_web: ^2.4.7
+  slang: ^4.19.3
+  slang_flutter: ^4.19.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

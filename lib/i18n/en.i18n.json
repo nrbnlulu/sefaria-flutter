@@ -1,0 +1,13 @@
+{
+  "app": "Sefaria Reader", "library": "Library", "saved": "Saved", "room": "The reading room",
+  "beginning": "In the beginning", "genesis": "Read Genesis 1", "explore": "Explore the library",
+  "savedPassages": "Saved passages", "search": "Find a title in Hebrew or English",
+  "clear": "Clear search", "all": "All texts", "offline": "Available on this device, even offline.",
+  "noTitles": "No matching titles.", "libraryError": "The library could not be loaded.",
+  "saveHint": "Open a passage and tap Save to keep a copy here.", "savedError": "Saved passages could not be loaded.",
+  "retry": "Retry", "save": "Save", "isSaved": "Saved", "saveError": "Could not update the offline copy.",
+  "both": "Bilingual", "hebrew": "Hebrew", "english": "English", "missing": "No text available in this language.",
+  "source": "Source: Sefaria", "previous": "Previous section", "next": "Next section", "openError": "Could not open this passage.",
+  "commentaries": "Commentaries", "noComments": "No commentary was found for this source.", "linksError": "Could not load commentaries. Check your internet connection.",
+  "locale": "Interface language", "reading": "Reading", "commentHint": "Tap a segment to read its commentaries."
+}
