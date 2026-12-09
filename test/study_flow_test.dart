@@ -12,6 +12,146 @@ import 'package:sefaria_reader/main.dart';
 import 'package:sefaria_reader/study_data.dart';
 
 void main() {
+  testWidgets('Find a book ranks title matches and opens the chapter picker', (
+    tester,
+  ) async {
+    final db = await newDatabaseFactoryMemory().openDatabase('book-lookup');
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: ProviderScope(
+          overrides: [
+            database.overrideWith((_) => db),
+            calendar.overrideWith((_) async => []),
+            catalog.overrideWith(
+              (_) async => [
+                const Book(
+                  'Rashi on Genesis',
+                  'רש״י על בראשית',
+                  'Tanakh',
+                  'תנ״ך',
+                ),
+                const Book('Genesis', 'בראשית', 'Tanakh', 'תנ״ך'),
+              ],
+            ),
+            lookupAuthors.overrideWith((_, _) async => []),
+            lookupBooks.overrideWith((_, _) async => []),
+            bookShape('Genesis').overrideWith(
+              (_) async => [
+                {
+                  'title': 'Genesis',
+                  'heTitle': 'בראשית',
+                  'chapters': [31, 25],
+                },
+              ],
+            ),
+          ],
+          child: const ReaderApp(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.findBook));
+    await tester.pumpAndSettle();
+    final input = find.byType(TextField);
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+      isTrue,
+    );
+    await tester.enterText(input, 'genesis');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('בראשית')).dy,
+      lessThan(tester.getTopLeft(find.text('רש״י על בראשית')).dy),
+    );
+    await tester.enterText(input, 'בְּרֵאשִׁית');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.text('בראשית'), findsOneWidget);
+    await tester.tap(find.text('בראשית'));
+    await tester.pumpAndSettle();
+    expect(find.text(t.chooseChapter), findsOneWidget);
+    expect(find.text('ב׳'), findsOneWidget);
+  });
+  testWidgets('author suggestions open a profile and following is local', (
+    tester,
+  ) async {
+    final db = await newDatabaseFactoryMemory().openDatabase('author-lookup');
+    final author = {
+      'slug': 'rambam',
+      'title_he': 'רמב"ם',
+      'title_en': 'Maimonides',
+      'era': 'RI',
+    };
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: ProviderScope(
+          overrides: [
+            database.overrideWith((_) => db),
+            calendar.overrideWith((_) async => []),
+            catalog.overrideWith(
+              (_) async => [
+                const Book(
+                  'Guide for the Perplexed',
+                  'מורה נבוכים',
+                  'Jewish Thought',
+                  'מחשבה',
+                ),
+              ],
+            ),
+            lookupAuthors('רמב"ם').overrideWith((_) async => [author]),
+            lookupBooks(('רמב"ם', 0)).overrideWith((_) async => []),
+            authorProfile('rambam').overrideWith(
+              (_) async => {
+                'primaryTitle': {'he': 'רמב"ם', 'en': 'Maimonides'},
+                'properties': {
+                  'era': {'value': 'RI'},
+                },
+                'description': {'he': 'פוסק ופילוסוף'},
+                'indexes': [
+                  {
+                    'title': {
+                      'he': 'מורה נבוכים',
+                      'en': 'Guide for the Perplexed',
+                    },
+                    'categories': ['Jewish Thought'],
+                  },
+                ],
+              },
+            ),
+          ],
+          child: const ReaderApp(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.findBook));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'רמב״ם');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.text(t.author), findsOneWidget);
+    expect(find.text('מורה נבוכים'), findsOneWidget);
+    await tester.tap(find.byType(CircleAvatar));
+    await tester.pumpAndSettle();
+    expect(find.text('פוסק ופילוסוף'), findsOneWidget);
+    await tester.tap(find.byTooltip(t.followAuthor));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip(t.unfollowAuthor), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text(t.saved),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('רמב"ם'), findsOneWidget);
+  });
   testWidgets('a daily daf without a Hebrew reference still opens the reader', (
     tester,
   ) async {
@@ -148,7 +288,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text(t.jump));
+    await tester.tap(find.text(t.jumpShort));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(OutlinedButton).last);
     await tester.tap(find.byType(FilledButton).last);

@@ -125,7 +125,13 @@ class _Saved extends HookConsumerWidget {
               .where((r) => matches(r.values))
               .toList();
       final topics = tab.value == 0 && group.value.isEmpty
-          ? byKind(rows, 'topic').where((r) => matches(r.values)).toList()
+          ? rows
+                .where(
+                  (r) =>
+                      (r['kind'] == 'topic' || r['kind'] == 'author') &&
+                      matches(r.values),
+                )
+                .toList()
           : <Json>[];
       final offline = tab.value == 0 && group.value.isEmpty
           ? downloads.value
@@ -233,9 +239,22 @@ class _Saved extends HookConsumerWidget {
             final topic = topics[i - items.length - offline.length - 1];
             return Card(
               child: ListTile(
-                leading: const Icon(Icons.tag),
+                leading: Icon(
+                  topic['kind'] == 'author' ? Icons.person_outline : Icons.tag,
+                ),
                 title: Text(recordTitle(c, topic)),
-                onTap: () => push(c, _Topic(slug: topic['slug'] as String)),
+                onTap: () => push(
+                  c,
+                  topic['kind'] == 'author'
+                      ? _AuthorPage(
+                          slug: topic['slug'] as String,
+                          initial: {
+                            'title_he': topic['he'],
+                            'title_en': topic['ref'],
+                          },
+                        )
+                      : _Topic(slug: topic['slug'] as String),
+                ),
                 trailing: IconButton(
                   tooltip: t.remove,
                   onPressed: () => writeLocal(c, ref, (db) async {

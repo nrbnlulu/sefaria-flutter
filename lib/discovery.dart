@@ -15,31 +15,65 @@ String useQuery(TextEditingController controller) {
 
 typedef _JumpTarget = ({String reference, int? index});
 
-Future<void> jump(
-  BuildContext c, {
-  bool choose = false,
-  String book = 'Genesis',
-}) async {
-  final target = await sheet<_JumpTarget>(c, _Jump(book: book, choose: choose));
+final _titleMarks = RegExp(r'''[\u0591-\u05bd\u05bf-\u05c7'"׳״‘’“”]''');
+final _titleSpaces = RegExp(r'[\s־-]+');
+
+String _normalizeTitle(String value) => value
+    .toLowerCase()
+    .replaceAll(_titleMarks, '')
+    .replaceAll(_titleSpaces, ' ')
+    .trim();
+
+Future<void> jump(BuildContext c, {String book = 'Genesis'}) async {
+  final target = await sheet<_JumpTarget>(c, _Jump(book: book));
   if (target != null && c.mounted) {
     openText(c, target.reference, index: target.index);
   }
 }
 
 class _Jump extends HookConsumerWidget {
-  const _Jump({required this.book, required this.choose});
+  const _Jump({required this.book});
   final String book;
-  final bool choose;
   @override
   Widget build(BuildContext c, WidgetRef ref) {
     final t = c.t;
     final selected = useState(book);
-    final choosing = useState(choose);
+    final choosing = useState(false);
     final picked = useState<String?>(null);
     final category = useState('');
     final input = useTextEditingController();
     final q = useListenable(input).text.trim();
     final books = ref.watch(catalog);
+    final catalogTitles = useMemoized(
+      () => [
+        for (final book in books.value ?? const <Book>[])
+          (
+            book: book,
+            english: _normalizeTitle(book.title),
+            hebrew: _normalizeTitle(book.hebrew),
+          ),
+      ],
+      [books.value],
+    );
+    final matches = useMemoized(() {
+      final query = _normalizeTitle(q);
+      final exact = <Book>[], startsWith = <Book>[], contains = <Book>[];
+      for (final item in catalogTitles) {
+        if (category.value.isNotEmpty && item.book.category != category.value) {
+          continue;
+        }
+        if (query.isEmpty || item.english == query || item.hebrew == query) {
+          exact.add(item.book);
+        } else if (item.english.startsWith(query) ||
+            item.hebrew.startsWith(query)) {
+          startsWith.add(item.book);
+        } else if (item.english.contains(query) ||
+            item.hebrew.contains(query)) {
+          contains.add(item.book);
+        }
+      }
+      return [...exact, ...startsWith, ...contains];
+    }, [catalogTitles, q, category.value]);
     final history = ref.watch(entries).value ?? [];
     final read = byKind(history, 'read').map((e) => e['ref']).toSet();
     final recent = byKind(history, 'visit');
@@ -49,6 +83,14 @@ class _Jump extends HookConsumerWidget {
       Navigator.pop<_JumpTarget>(c, (reference: reference, index: index));
     }
 
+    void chooseBook(Book book) {
+      FocusScope.of(c).unfocus();
+      selected.value = book.title;
+      input.clear();
+      picked.value = null;
+      choosing.value = false;
+    }
+
     return Column(
       children: [
         sheetHeading(c, t.jump),
@@ -56,17 +98,19 @@ class _Jump extends HookConsumerWidget {
           padding: inset,
           child: TextField(
             controller: input,
+            textInputAction: TextInputAction.search,
             decoration: InputDecoration(
               labelText: t.chapterRef,
               prefixIcon: const Icon(Icons.search),
               suffixIcon: IconButton(
                 icon: const Icon(Icons.arrow_forward),
+                tooltip: t.openLabel,
                 onPressed: q.isEmpty ? null : () => submit(q),
               ),
             ),
             onChanged: (_) => choosing.value = true,
-            onSubmitted: (s) {
-              if (s.trim().isNotEmpty) submit(s.trim());
+            onSubmitted: (_) {
+              if (q.isNotEmpty) submit(q);
             },
           ),
         ),
@@ -86,16 +130,8 @@ class _Jump extends HookConsumerWidget {
           ),
         Expanded(
           child: choosing.value
-              ? asyncBody(books, (all) {
-                  final matches = all
-                      .where(
-                        (b) =>
-                            (category.value.isEmpty ||
-                                category.value == b.category) &&
-                            (b.title.toLowerCase().contains(q.toLowerCase()) ||
-                                b.hebrew.contains(q)),
-                      )
-                      .toList();
+              ? asyncBody(books, (_) {
+                  if (matches.isEmpty) return empty(t.noTitles);
                   return ListView.builder(
                     itemCount: matches.length,
                     itemBuilder: (_, i) => ListTile(
@@ -103,12 +139,7 @@ class _Jump extends HookConsumerWidget {
                       subtitle: Text(
                         he(c) ? matches[i].heCategory : matches[i].category,
                       ),
-                      onTap: () {
-                        selected.value = matches[i].title;
-                        input.clear();
-                        picked.value = null;
-                        choosing.value = false;
-                      },
+                      onTap: () => chooseBook(matches[i]),
                     ),
                   );
                 }, () => ref.invalidate(catalog))
@@ -618,13 +649,20 @@ class _Sheet extends ConsumerWidget {
 }
 
 class _Search extends HookConsumerWidget {
-  const _Search();
+  const _Search({required this.booksFirst, required this.cancel});
+  final bool booksFirst;
+  final VoidCallback cancel;
   @override
   Widget build(BuildContext c, WidgetRef ref) {
     final t = c.t;
     final input = useTextEditingController();
     final q = useQuery(input);
-    final tab = useState(0);
+    final focus = useFocusNode();
+    final focused = useListenable(focus).hasFocus;
+    final tab = useState(booksFirst ? 1 : 0);
+    final period = useState('');
+    final mode = useState(0);
+    final bookPage = useState(0);
     final filters = useState(<String>{});
     final exact = useState(false);
     final order = useState(false);
@@ -635,8 +673,8 @@ class _Search extends HookConsumerWidget {
       [books],
     );
     final paths = useMemoized(() {
-      if (tab.value == 3) return '';
-      if (tab.value != 1) return filters.value.join('|');
+      if (tab.value == 4) return '';
+      if (tab.value != 2) return filters.value.join('|');
       return books
           .where(
             (b) =>
@@ -649,38 +687,73 @@ class _Search extends HookConsumerWidget {
     }, [books, tab.value, filters.value]);
     useEffect(() {
       page.value = 0;
+      bookPage.value = 0;
       return null;
     }, [q, paths, tab.value, exact.value, order.value]);
+    final inBooks = tab.value == 1;
+    final suggestions = inBooks && focused && q.isNotEmpty;
     return ListView(
       padding: inset,
       children: [
-        TextField(
-          controller: input,
-          decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.search),
-            hintText: t.librarySearch,
-            suffixIcon: IconButton(
-              tooltip: t.clear,
-              onPressed: input.clear,
-              icon: const Icon(Icons.clear),
+        Row(
+          spacing: 8,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: input,
+                focusNode: focus,
+                autofocus: booksFirst,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => focus.unfocus(),
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search),
+                  hintText: inBooks ? t.bookTitle : t.librarySearch,
+                  suffixIcon: IconButton(
+                    tooltip: t.clear,
+                    onPressed: input.clear,
+                    icon: const Icon(Icons.clear),
+                  ),
+                ),
+              ),
             ),
-          ),
+            TextButton(onPressed: cancel, child: Text(t.cancel)),
+          ],
         ),
         const SizedBox(height: 10),
-        textTabs(
-          [t.texts, t.commentaries, t.topics, t.sheets],
-          tab.value,
-          (v) => tab.value = v,
-        ),
-        if (q.isEmpty)
+        if (!suggestions)
+          _SearchTabs(
+            [t.texts, t.books, t.commentaries, t.topics, t.sheets],
+            tab.value,
+            (v) {
+              focus.unfocus();
+              tab.value = v;
+            },
+          ),
+        if (inBooks)
+          _BookLookup(
+            term: q,
+            mode: mode.value,
+            onMode: (v) => mode.value = v,
+            period: period.value,
+            onPeriod: (v) => period.value = v,
+            suggestions: suggestions,
+            page: bookPage.value,
+            onPage: (v) => bookPage.value = v,
+            showAll: focus.unfocus,
+            searchTexts: () {
+              focus.unfocus();
+              tab.value = 0;
+            },
+          )
+        else if (q.isEmpty)
           empty(t.librarySearch)
-        else if (tab.value == 2)
+        else if (tab.value == 3)
           _TopicMatches(q: q)
         else ...[
           Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              if (tab.value != 3)
+              if (tab.value != 4)
                 TextButton.icon(
                   icon: const Icon(Icons.tune),
                   label: Text('${t.filter} · ${filters.value.length}'),
@@ -729,7 +802,7 @@ class _Search extends HookConsumerWidget {
                 icon: const Icon(Icons.sort),
                 label: Text(order.value ? t.chronological : t.relevance),
               ),
-              if (tab.value != 3)
+              if (tab.value != 4)
                 FilterChip(
                   label: Text(t.forms),
                   selected: !exact.value,
@@ -737,7 +810,7 @@ class _Search extends HookConsumerWidget {
                 ),
             ],
           ),
-          if (tab.value != 3)
+          if (tab.value != 4)
             Wrap(
               spacing: 5,
               children: [
@@ -750,11 +823,11 @@ class _Search extends HookConsumerWidget {
               ],
             ),
           if (tab.value == 0) _DirectSource(q: q),
-          if (tab.value != 1 || paths.isNotEmpty)
+          if (tab.value != 2 || paths.isNotEmpty)
             _Hits(
               query: (
                 term: q,
-                type: tab.value == 3 ? 'sheet' : 'text',
+                type: tab.value == 4 ? 'sheet' : 'text',
                 paths: paths,
                 exact: exact.value,
                 chronological: order.value,

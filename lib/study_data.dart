@@ -200,6 +200,77 @@ final names = FutureProvider.autoDispose.family<Map, String>(
   (ref, q) async =>
       await ref.watch(publicApi).request(['name', q], query: {'limit': '40'}),
 );
+final lookupAuthors = FutureProvider.autoDispose.family<List<Map>, String>((
+  ref,
+  term,
+) async {
+  final api = ref.watch(publicApi);
+  final data = await api.request(
+    ['entity-search'],
+    query: {'q': term, 'type': 'author', 'size': '20'},
+  );
+  final hits = (data['hits'] as List).whereType<Map>().toList();
+  final query = term.toLowerCase();
+  final hasNameMatch = hits.any(
+    (hit) =>
+        [
+          hit['title_he'],
+          hit['title_en'],
+          ...(hit['titleVariants'] as List? ?? []),
+        ].whereType<String>().any(
+          (name) => name.toLowerCase().replaceAll('״', '"').contains(query),
+        ),
+  );
+  if (hasNameMatch) return hits;
+  try {
+    final completion = await api.request(
+      ['name', term],
+      query: {'limit': '40'},
+    );
+    final bySlug = {for (final hit in hits) hit['slug']: hit};
+    final hints = <Map>[];
+    for (final hit
+        in (completion['completion_objects'] as List? ?? []).whereType<Map>()) {
+      if (hit['type'] != 'AuthorTopic') continue;
+      final slug = hit['key'];
+      hints.add(
+        bySlug.remove(slug) ??
+            {'slug': slug, 'title_${completion['lang']}': hit['title']},
+      );
+    }
+    return [...hints, ...bySlug.values];
+  } on Exception {
+    if (hits.isEmpty) rethrow;
+    return hits;
+  }
+});
+
+final lookupBooks = FutureProvider.autoDispose.family<List<Map>, (String, int)>(
+  (ref, query) async {
+    final (term, page) = query;
+    final data = await ref
+        .watch(publicApi)
+        .request(
+          ['entity-search'],
+          query: {
+            'q': term,
+            'type': 'book',
+            'size': '30',
+            'start': '${page * 30}',
+          },
+        );
+    return (data['hits'] as List).whereType<Map>().toList();
+  },
+);
+
+final authorProfile = FutureProvider.autoDispose.family<Map, String>(
+  (ref, slug) async => await ref
+      .watch(publicApi)
+      .request(
+        ['topics', slug],
+        query: {'annotate_time_period': '1', 'with_indexes': '1'},
+      ),
+);
 final related = FutureProvider.autoDispose.family<Map, String>(
   (ref, q) async => await ref
       .watch(publicApi)

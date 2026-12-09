@@ -13,6 +13,8 @@ import 'i18n/strings.g.dart';
 import 'library.dart';
 import 'study_data.dart';
 part 'discovery.dart';
+part 'book_lookup.dart';
+part 'home.dart';
 part 'reader.dart';
 part 'personal.dart';
 
@@ -72,10 +74,20 @@ class ReaderApp extends StatelessWidget {
           side: const BorderSide(color: line),
         ),
       ),
-      navigationBarTheme: const NavigationBarThemeData(
+      navigationBarTheme: NavigationBarThemeData(
         backgroundColor: ivory,
         indicatorColor: Colors.transparent,
-        height: 70,
+        height: 80,
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => TextStyle(
+            fontSize: 11,
+            height: 1.25,
+            fontWeight: states.contains(WidgetState.selected)
+                ? FontWeight.w700
+                : FontWeight.w500,
+            color: states.contains(WidgetState.selected) ? navy : _homeMuted,
+          ),
+        ),
       ),
       chipTheme: ChipThemeData(
         backgroundColor: ivory,
@@ -271,20 +283,35 @@ List<String> _labels(Translations t) => [
 ];
 Widget _navigation(BuildContext c, int active, ValueChanged<int> select) {
   final labels = _labels(c.t);
-  const icons = [
-    Icons.menu_book_outlined,
-    Icons.tag,
-    Icons.search,
-    Icons.bookmark_border,
-    Icons.bar_chart,
+  const marks = [
+    _HomeMark.library,
+    _HomeMark.topics,
+    _HomeMark.search,
+    _HomeMark.saved,
+    _HomeMark.progress,
   ];
-  return NavigationBar(
-    selectedIndex: active,
-    onDestinationSelected: select,
-    destinations: [
-      for (var i = 0; i < labels.length; i++)
-        NavigationDestination(icon: Icon(icons[i]), label: labels[i]),
-    ],
+  return DecoratedBox(
+    decoration: const BoxDecoration(
+      border: Border(top: BorderSide(color: line)),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.only(top: 1),
+      child: NavigationBar(
+        selectedIndex: active,
+        onDestinationSelected: select,
+        destinations: [
+          for (var i = 0; i < labels.length; i++)
+            NavigationDestination(
+              icon: _HomeIcon(
+                marks[i],
+                color: i == active ? navy : _homeMuted,
+                size: 23,
+              ),
+              label: labels[i],
+            ),
+        ],
+      ),
+    ),
   );
 }
 
@@ -294,6 +321,7 @@ class LibraryPage extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tab = ref.watch(_destination);
     final select = ref.read(_destination.notifier).select;
+    final booksFirst = useState(false);
     final t = context.t;
     final labels = _labels(t);
     final chosenLocale = ref.watch(
@@ -313,50 +341,49 @@ class LibraryPage extends HookConsumerWidget {
       return null;
     }, [chosenLocale]);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: tab == 0 ? 80 : 56,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (tab == 0)
-              Text(
-                _greeting(context),
-                style: const TextStyle(
-                  fontFamily: 'Heebo',
-                  fontSize: 14,
-                  color: Color(0xff5e5850),
+      appBar: tab == 0 || tab == 2
+          ? null
+          : AppBar(
+              title: Text(labels[tab]),
+              actions: [
+                IconButton(
+                  tooltip: t.locale,
+                  icon: const Icon(Icons.language),
+                  onPressed: () async {
+                    final locale = he(context) ? AppLocale.en : AppLocale.he;
+                    await LocaleSettings.setLocale(locale);
+                    if (context.mounted) {
+                      await writeLocal(
+                        context,
+                        ref,
+                        (db) => putEntry(db, 'preference', 'interface', {
+                          'locale': locale.languageCode,
+                        }),
+                      );
+                    }
+                  },
                 ),
-              ),
-            Text(labels[tab]),
-          ],
-        ),
-        actions: [
-          if (tab == 2)
-            TextButton(onPressed: () => select(0), child: Text(t.cancel)),
-          IconButton(
-            tooltip: t.locale,
-            icon: const Icon(Icons.language),
-            onPressed: () async {
-              final locale = he(context) ? AppLocale.en : AppLocale.he;
-              await LocaleSettings.setLocale(locale);
-              if (context.mounted) {
-                await writeLocal(
-                  context,
-                  ref,
-                  (db) => putEntry(db, 'preference', 'interface', {
-                    'locale': locale.languageCode,
-                  }),
-                );
-              }
+              ],
+            ),
+      bottomNavigationBar: _navigation(context, tab, (destination) {
+        if (destination == 2 && tab != 2) booksFirst.value = false;
+        select(destination);
+      }),
+      body: shell(switch (tab) {
+        0 => SafeArea(
+          bottom: false,
+          child: _Home(
+            change: (tab, {bool books = false}) {
+              booksFirst.value = books;
+              select(tab);
             },
           ),
-        ],
-      ),
-      bottomNavigationBar: _navigation(context, tab, select),
-      body: shell(switch (tab) {
-        0 => _Home(change: select),
+        ),
         1 => const _Topics(),
-        2 => const _Search(),
+        2 => SafeArea(
+          bottom: false,
+          child: _Search(booksFirst: booksFirst.value, cancel: () => select(0)),
+        ),
         3 => const _Saved(),
         _ => const _Progress(),
       }),
@@ -366,186 +393,18 @@ class LibraryPage extends HookConsumerWidget {
 
 String _greeting(BuildContext c) {
   final now = DateTime.now();
-  final date = (HebrewDateFormatter()..hebrewFormat = he(c)).format(
-    JewishDate.fromDateTime(now),
-    pattern: 'dd MM',
-  );
+  final jewishDate = JewishDate.fromDateTime(now);
+  final hebrew = he(c);
+  final dateFormatter = HebrewDateFormatter()..hebrewFormat = hebrew;
+  final day = number(c, jewishDate.getJewishDayOfMonth());
+  final date =
+      '$day ${hebrew ? 'ב' : ''}${dateFormatter.formatMonth(jewishDate)}';
   final t = c.t;
   return '${now.hour < 12
       ? t.morning
       : now.hour < 18
       ? t.afternoon
       : t.evening} · $date';
-}
-
-class _Home extends ConsumerWidget {
-  const _Home({required this.change});
-  final ValueChanged<int> change;
-  @override
-  Widget build(BuildContext c, WidgetRef ref) {
-    final t = c.t;
-    final rows = ref.watch(entries).value ?? [];
-    final visits = byKind(rows, 'visit');
-    final first = visits.firstOrNull;
-    final label = first == null
-        ? (he(c) ? 'בראשית א׳' : 'Genesis 1')
-        : recordTitle(c, first);
-    final reads = byKind(
-      rows,
-      'read',
-    ).where((r) => r['book'] == (first?['book'] ?? 'Genesis')).length;
-    final total = first?['total'] as int? ?? 50;
-    return ListView(
-      padding: inset,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                icon: const Icon(Icons.search),
-                label: Text(t.librarySearch),
-                onPressed: () => change(2),
-              ),
-            ),
-            const SizedBox(width: 8),
-            FilledButton(onPressed: () => jump(c), child: Text(t.jump)),
-          ],
-        ),
-        section(t.resume, t.allProgress, () => change(4)),
-        panel(
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(label, style: serif.copyWith(fontSize: 24)),
-                        Text(
-                          first == null
-                              ? t.firstStudy
-                              : '${t.stopped} · ${t.verse} ${number(c, (first['index'] as int) + 1)} · ${dateLabel(c, first)}',
-                        ),
-                      ],
-                    ),
-                  ),
-                  FilledButton(
-                    onPressed: () => openText(
-                      c,
-                      first?['ref'] as String? ?? 'Genesis 1',
-                      index: first?['index'] as int?,
-                    ),
-                    child: Text(first == null ? t.genesis : t.continueReading),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              LinearProgressIndicator(
-                value: total > 0 ? (reads / total).clamp(0, 1) : 0,
-                color: navy,
-                backgroundColor: line,
-              ),
-              Text(
-                total > 0
-                    ? '$reads / $total ${t.chapters} · ${(100 * reads / total).round()}%'
-                    : '$reads ${t.chapters}',
-                style: const TextStyle(color: Color(0xff5e5850), fontSize: 12),
-              ),
-            ],
-          ),
-        ),
-        for (final v
-            in visits.skip(1).where((v) => v['book'] != first?['book']).take(1))
-          ListTile(
-            title: Text(recordTitle(c, v)),
-            trailing: Builder(
-              builder: (_) {
-                final count = v['total'] as int? ?? 0;
-                final done = byKind(
-                  rows,
-                  'read',
-                ).where((r) => r['book'] == v['book']).length;
-                final fraction = count > 0
-                    ? (done / count).clamp(0, 1).toDouble()
-                    : 0.0;
-                return SizedBox(
-                  width: 90,
-                  child: Row(
-                    children: [
-                      Expanded(child: LinearProgressIndicator(value: fraction)),
-                      const SizedBox(width: 5),
-                      Text('${(100 * fraction).round()}%'),
-                    ],
-                  ),
-                );
-              },
-            ),
-            onTap: () =>
-                openText(c, v['ref'] as String, index: v['index'] as int),
-          ),
-        const SizedBox(height: 20),
-        section(t.daily),
-        const SizedBox(height: 8),
-        asyncBody(
-          ref.watch(calendar),
-          (items) => Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 10,
-            children: [
-              for (final x in items)
-                Expanded(
-                  child: InkWell(
-                    onTap: () => openText(c, calendarReference(x)),
-                    child: panel(
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(bilingual(x['title'], he(c))),
-                          Text(
-                            bilingual(x['displayValue'], he(c)),
-                            style: serif,
-                          ),
-                          if (x['heRef'] is String ||
-                              x['title']['en'] == 'Daf Yomi')
-                            Text(
-                              x['title']['en'] == 'Daf Yomi'
-                                  ? t.babylonianTalmud
-                                  : (he(c) ? x['heRef'] : x['ref']) as String,
-                              maxLines: 2,
-                            ),
-                        ],
-                      ),
-                      color: x['title']['en'] == 'Daf Yomi'
-                          ? const Color(0xffe3e8ee)
-                          : const Color(0xffeae2d0),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          () => ref.invalidate(calendar),
-        ),
-        section(t.discover, t.allTopics, () => change(1)),
-        Wrap(
-          spacing: 7,
-          children: [
-            for (final x in featuredTopics)
-              ActionChip(
-                label: Text(he(c) ? x.$2 : x.$3),
-                onPressed: () => push(c, _Topic(slug: x.$1)),
-              ),
-          ],
-        ),
-        TextButton.icon(
-          onPressed: () => jump(c, choose: true),
-          icon: const Icon(Icons.library_books),
-          label: Text(t.browse),
-        ),
-      ],
-    );
-  }
 }
 
 String recordTitle(BuildContext c, Json r) =>

@@ -48,8 +48,10 @@ class Book {
     this.heCategory, [
     this.searchPath = '',
     this.isCommentary = false,
+    this.catalogPath = '',
   ]);
   final String searchPath;
+  final String catalogPath;
   final bool isCommentary;
   final String title, hebrew, category, heCategory;
 }
@@ -61,6 +63,7 @@ List<Book> parseCatalog(Uint8List bytes) {
     String category,
     String heCategory,
     List<String> path,
+    List<String> catalogPath,
   ) {
     for (final node in nodes.whereType<Map>()) {
       if (node['contents'] case final List children) {
@@ -73,6 +76,7 @@ List<Book> parseCatalog(Uint8List bytes) {
           node['searchRoot'] != null
               ? [node['searchRoot']]
               : [...path, node['category']],
+          [...catalogPath, node['category']],
         );
       } else if (node['title'] case final String title) {
         books.add(
@@ -83,13 +87,14 @@ List<Book> parseCatalog(Uint8List bytes) {
             heCategory,
             [...path, title].join('/'),
             node['dependence'] == 'Commentary',
+            catalogPath.join('/'),
           ),
         );
       }
     }
   }
 
-  visit(jsonDecode(utf8.decode(bytes)), '', '', []);
+  visit(jsonDecode(utf8.decode(bytes)), '', '', [], []);
   return books;
 }
 

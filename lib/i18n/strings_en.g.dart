@@ -152,6 +152,34 @@ class TranslationsEn with BaseTranslations<AppLocale, Translations> implements T
 	@override String get choose => 'Choose';
 	@override String get sameDay => 'Today';
 	@override String get babylonianTalmud => 'Babylonian Talmud';
+	@override String get findBook => 'Browse by book or author';
+	@override String get bookTitle => 'Search by book or author';
+	@override String get books => 'Books';
+	@override String get authors => 'Authors';
+	@override String get author => 'Author';
+	@override String get byAuthor => 'By author';
+	@override String get byTitle => 'By title';
+	@override String get periods => 'All periods';
+	@override String get tannaim => 'Tannaim';
+	@override String get amoraim => 'Amoraim';
+	@override String get geonim => 'Geonim';
+	@override String get rishonim => 'Rishonim';
+	@override String get acharonim => 'Acharonim';
+	@override String get modernEra => 'Modern era';
+	@override String get showAll => 'Show all';
+	@override String get searchTexts => 'Search texts';
+	@override String searchForText({required Object query}) => 'Search all texts for “${query}”';
+	@override String authorTopic({required Object name}) => 'Topic: ${name}';
+	@override String get inReading => 'Reading';
+	@override String get followAuthor => 'Follow author';
+	@override String get unfollowAuthor => 'Unfollow author';
+	@override String get searchAuthorWorks => 'Search this author’s works…';
+	@override String get allBooks => 'All books';
+	@override String get showLess => 'Show less';
+	@override String get jumpShort => 'Go to';
+	@override String get todayDaf => 'Today’s daf';
+	@override String resumeAt({required Object segment, required Object date}) => 'Stopped at segment ${segment} · ${date}';
+	@override String chaptersCompleted({required Object done, required Object total, required Object percent}) => '${done} of ${total} chapters · ${percent}';
 }
 
 /// The flat map containing all translations for locale <en>.
@@ -276,6 +304,34 @@ extension on TranslationsEn {
 			'choose' => 'Choose',
 			'sameDay' => 'Today',
 			'babylonianTalmud' => 'Babylonian Talmud',
+			'findBook' => 'Browse by book or author',
+			'bookTitle' => 'Search by book or author',
+			'books' => 'Books',
+			'authors' => 'Authors',
+			'author' => 'Author',
+			'byAuthor' => 'By author',
+			'byTitle' => 'By title',
+			'periods' => 'All periods',
+			'tannaim' => 'Tannaim',
+			'amoraim' => 'Amoraim',
+			'geonim' => 'Geonim',
+			'rishonim' => 'Rishonim',
+			'acharonim' => 'Acharonim',
+			'modernEra' => 'Modern era',
+			'showAll' => 'Show all',
+			'searchTexts' => 'Search texts',
+			'searchForText' => ({required Object query}) => 'Search all texts for “${query}”',
+			'authorTopic' => ({required Object name}) => 'Topic: ${name}',
+			'inReading' => 'Reading',
+			'followAuthor' => 'Follow author',
+			'unfollowAuthor' => 'Unfollow author',
+			'searchAuthorWorks' => 'Search this author’s works…',
+			'allBooks' => 'All books',
+			'showLess' => 'Show less',
+			'jumpShort' => 'Go to',
+			'todayDaf' => 'Today’s daf',
+			'resumeAt' => ({required Object segment, required Object date}) => 'Stopped at segment ${segment} · ${date}',
+			'chaptersCompleted' => ({required Object done, required Object total, required Object percent}) => '${done} of ${total} chapters · ${percent}',
 			_ => null,
 		};
 	}

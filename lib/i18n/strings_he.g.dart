@@ -383,6 +383,90 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 
 	/// he: 'תלמוד בבלי'
 	String get babylonianTalmud => 'תלמוד בבלי';
+
+	/// he: 'עיון לפי ספר או מחבר'
+	String get findBook => 'עיון לפי ספר או מחבר';
+
+	/// he: 'חיפוש ספר או מחבר'
+	String get bookTitle => 'חיפוש ספר או מחבר';
+
+	/// he: 'ספרים'
+	String get books => 'ספרים';
+
+	/// he: 'מחברים'
+	String get authors => 'מחברים';
+
+	/// he: 'מחבר'
+	String get author => 'מחבר';
+
+	/// he: 'לפי מחבר'
+	String get byAuthor => 'לפי מחבר';
+
+	/// he: 'לפי שם ספר'
+	String get byTitle => 'לפי שם ספר';
+
+	/// he: 'כל התקופות'
+	String get periods => 'כל התקופות';
+
+	/// he: 'תנאים'
+	String get tannaim => 'תנאים';
+
+	/// he: 'אמוראים'
+	String get amoraim => 'אמוראים';
+
+	/// he: 'גאונים'
+	String get geonim => 'גאונים';
+
+	/// he: 'ראשונים'
+	String get rishonim => 'ראשונים';
+
+	/// he: 'אחרונים'
+	String get acharonim => 'אחרונים';
+
+	/// he: 'העת החדשה'
+	String get modernEra => 'העת החדשה';
+
+	/// he: 'הצג הכל'
+	String get showAll => 'הצג הכל';
+
+	/// he: 'חיפוש בטקסטים'
+	String get searchTexts => 'חיפוש בטקסטים';
+
+	/// he: 'חפש ״$query״ בכל הטקסטים'
+	String searchForText({required Object query}) => 'חפש ״${query}״ בכל הטקסטים';
+
+	/// he: 'נושא: $name'
+	String authorTopic({required Object name}) => 'נושא: ${name}';
+
+	/// he: 'בקריאה'
+	String get inReading => 'בקריאה';
+
+	/// he: 'עקוב אחרי המחבר'
+	String get followAuthor => 'עקוב אחרי המחבר';
+
+	/// he: 'הפסק לעקוב אחרי המחבר'
+	String get unfollowAuthor => 'הפסק לעקוב אחרי המחבר';
+
+	/// he: 'חיפוש בכל ספרי המחבר…'
+	String get searchAuthorWorks => 'חיפוש בכל ספרי המחבר…';
+
+	/// he: 'כל הספרים'
+	String get allBooks => 'כל הספרים';
+
+	/// he: 'הצג פחות'
+	String get showLess => 'הצג פחות';
+
+	/// he: 'קפוץ'
+	String get jumpShort => 'קפוץ';
+
+	/// he: 'הדף של היום'
+	String get todayDaf => 'הדף של היום';
+
+	/// he: 'עצרת בקטע $segment · $date'
+	String resumeAt({required Object segment, required Object date}) => 'עצרת בקטע ${segment} · ${date}';
+
+	/// he: '$done מתוך $total פרקים · $percent'
+	String chaptersCompleted({required Object done, required Object total, required Object percent}) => '${done} מתוך ${total} פרקים · ${percent}';
 }
 
 /// The flat map containing all translations for locale <he>.
@@ -507,6 +591,34 @@ extension on Translations {
 			'choose' => 'בחירה',
 			'sameDay' => 'היום',
 			'babylonianTalmud' => 'תלמוד בבלי',
+			'findBook' => 'עיון לפי ספר או מחבר',
+			'bookTitle' => 'חיפוש ספר או מחבר',
+			'books' => 'ספרים',
+			'authors' => 'מחברים',
+			'author' => 'מחבר',
+			'byAuthor' => 'לפי מחבר',
+			'byTitle' => 'לפי שם ספר',
+			'periods' => 'כל התקופות',
+			'tannaim' => 'תנאים',
+			'amoraim' => 'אמוראים',
+			'geonim' => 'גאונים',
+			'rishonim' => 'ראשונים',
+			'acharonim' => 'אחרונים',
+			'modernEra' => 'העת החדשה',
+			'showAll' => 'הצג הכל',
+			'searchTexts' => 'חיפוש בטקסטים',
+			'searchForText' => ({required Object query}) => 'חפש ״${query}״ בכל הטקסטים',
+			'authorTopic' => ({required Object name}) => 'נושא: ${name}',
+			'inReading' => 'בקריאה',
+			'followAuthor' => 'עקוב אחרי המחבר',
+			'unfollowAuthor' => 'הפסק לעקוב אחרי המחבר',
+			'searchAuthorWorks' => 'חיפוש בכל ספרי המחבר…',
+			'allBooks' => 'כל הספרים',
+			'showLess' => 'הצג פחות',
+			'jumpShort' => 'קפוץ',
+			'todayDaf' => 'הדף של היום',
+			'resumeAt' => ({required Object segment, required Object date}) => 'עצרת בקטע ${segment} · ${date}',
+			'chaptersCompleted' => ({required Object done, required Object total, required Object percent}) => '${done} מתוך ${total} פרקים · ${percent}',
 			_ => null,
 		};
 	}
