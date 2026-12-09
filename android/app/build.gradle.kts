@@ -29,11 +29,20 @@ android {
         versionName = flutter.versionName
     }
 
+    val releaseKeystore = providers.environmentVariable("RELEASE_KEYSTORE_PATH").orNull
+    val releaseSigning = releaseKeystore?.let { path ->
+        signingConfigs.create("distribution") {
+            storeFile = file(path)
+            storeType = "PKCS12"
+            storePassword = providers.environmentVariable("RELEASE_KEYSTORE_PASSWORD").get()
+            keyAlias = "sefaria"
+            keyPassword = storePassword
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = releaseSigning ?: signingConfigs.getByName("debug")
         }
     }
 }
