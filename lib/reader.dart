@@ -45,6 +45,17 @@ class ReaderPage extends HookConsumerWidget {
         ),
         actions: [
           IconButton(
+            tooltip: t.myNotes,
+            onPressed: p == null
+                ? null
+                : () => push(c, NotesPage(book: p.bookKey)),
+            icon: Badge(
+              isLabelVisible: _annotations(ref.watch(entries).value ?? [])
+                  .any((r) => r['book'] == p?.bookKey),
+              child: const Icon(Icons.edit_note),
+            ),
+          ),
+          IconButton(
             onPressed: () => find.value = !find.value,
             tooltip: t.find,
             icon: const Icon(Icons.search),
@@ -203,6 +214,19 @@ class _Reading extends HookConsumerWidget {
     final cursor = useState(0);
     final page = useState(0);
     final alongside = useState<Commentary?>(null);
+    final selection =
+        useState<
+          ({
+            String text,
+            String source,
+            int index,
+            int start,
+            int end,
+            bool english,
+            VoidCallback clear,
+          })?
+        >(null);
+    final selectionEpoch = useState(0);
     final book = ref
         .watch(catalog)
         .value
@@ -356,33 +380,214 @@ class _Reading extends HookConsumerWidget {
         }
         Widget passageText(String s, bool en) {
           final spans = <InlineSpan>[];
-          var from = 0;
-          for (final m in matches.where(
-            (m) => m.index == i && m.english == en,
-          )) {
-            spans.add(TextSpan(text: s.substring(from, m.start)));
+          final highlights = byKind(records, 'annotation')
+              .where(
+                (r) =>
+                    r['ref'] == p.reference &&
+                    r['index'] == i &&
+                    (r['english'] == true) == en &&
+                    r['start'] is int &&
+                    r['end'] is int &&
+                    (r['start'] as int) >= 0 &&
+                    (r['end'] as int) <= s.length &&
+                    (r['end'] as int) > (r['start'] as int) &&
+                    s.substring(r['start'] as int, r['end'] as int) ==
+                        r['excerpt'],
+              )
+              .toList();
+          final found = matches
+              .where((m) => m.index == i && m.english == en)
+              .toList();
+          final boundaries = <int>{
+            0,
+            s.length,
+            for (final r in highlights) ...[r['start'] as int, r['end'] as int],
+            for (final m in found) ...[m.start, m.end],
+          }.toList()..sort();
+          for (var b = 0; b < boundaries.length - 1; b++) {
+            final start = boundaries[b], end = boundaries[b + 1];
+            final mark = highlights
+                .where(
+                  (r) =>
+                      (r['start'] as int) <= start && (r['end'] as int) >= end,
+                )
+                .firstOrNull;
+            final match = found
+                .where((m) => m.start <= start && m.end >= end)
+                .firstOrNull;
             spans.add(
               TextSpan(
-                text: s.substring(m.start, m.end),
+                text: s.substring(start, end),
                 style: TextStyle(
-                  backgroundColor: m == selected
-                      ? const Color(0xffe6ad40)
-                      : const Color(0xfff5e1a3),
+                  backgroundColor: match != null
+                      ? (match == selected
+                            ? const Color(0xffe6ad40)
+                            : const Color(0xfff5e1a3))
+                      : mark == null
+                      ? null
+                      : _noteTints[_noteColor(mark)],
+                  color: mark != null || match != null ? ink : null,
                 ),
               ),
             );
-            from = m.end;
           }
-          spans.add(TextSpan(text: s.substring(from)));
           return SelectableText.rich(
             TextSpan(children: spans),
+            key: ValueKey('verse-$i-$en-${selectionEpoch.value}'),
             textDirection: en ? TextDirection.ltr : TextDirection.rtl,
             style: TextStyle(
-              fontFamily: en ? 'Source Serif' : 'Frank Ruhl Libre',
+              fontFamily: en ? 'Source Serif' : hebrewFont(s),
               fontSize: en ? font * .82 : font,
               height: 1.55,
             ),
             onTap: () => commentary(i),
+            onSelectionChanged: (range, cause) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!c.mounted) return;
+                if (!range.isValid || range.isCollapsed) {
+                  if (selection.value?.index == i &&
+                      selection.value?.english == en) {
+                    selection.value = null;
+                  }
+                  return;
+                }
+                selection.value = (
+                  text: range.textInside(s),
+                  source: he(c)
+                      ? '${p.heReference}:${number(c, i + 1)}'
+                      : p.segmentRef(i),
+                  index: i,
+                  start: range.start,
+                  end: range.end,
+                  english: en,
+                  clear: () {
+                    selection.value = null;
+                    selectionEpoch.value++;
+                  },
+                );
+              });
+            },
+            contextMenuBuilder: (ctx, editable) {
+              final range = editable.textEditingValue.selection;
+              if (!range.isValid || range.isCollapsed) {
+                return const SizedBox.shrink();
+              }
+              final text = range.textInside(s);
+              void clear() {
+                editable.hideToolbar();
+                editable.userUpdateTextEditingValue(
+                  editable.textEditingValue.copyWith(
+                    selection: TextSelection.collapsed(offset: range.end),
+                  ),
+                  SelectionChangedCause.toolbar,
+                );
+                selection.value = null;
+              }
+
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (c.mounted && selection.value?.text != text) {
+                  selection.value = (
+                    text: text,
+                    index: i,
+                    start: range.start,
+                    end: range.end,
+                    english: en,
+                    source: he(c)
+                        ? '${p.heReference}:${number(c, i + 1)}'
+                        : p.segmentRef(i),
+                    clear: clear,
+                  );
+                }
+              });
+              return Theme(
+                data: Theme.of(ctx).copyWith(
+                  colorScheme: Theme.of(ctx).colorScheme
+                      .copyWith(surface: navy, onSurface: Colors.white),
+                ),
+                child: AdaptiveTextSelectionToolbar.buttonItems(
+                  anchors: editable.contextMenuAnchors,
+                  buttonItems: [
+                    ContextMenuButtonItem(
+                      label: t.note,
+                      onPressed: () {
+                        clear();
+                        editAnnotation(
+                          c,
+                          ref,
+                          p,
+                          i,
+                          text: text,
+                          start: range.start,
+                          end: range.end,
+                          english: en,
+                        );
+                      },
+                    ),
+                    ContextMenuButtonItem(
+                      label: t.highlight,
+                      onPressed: () {
+                        clear();
+                        writeLocal(
+                          c,
+                          ref,
+                          (db) => saveAnnotation(
+                            db,
+                            p,
+                            i,
+                            text: text,
+                            note: '',
+                            color: 0,
+                            group: '',
+                            start: range.start,
+                            end: range.end,
+                            english: en,
+                          ),
+                        );
+                      },
+                    ),
+                    ContextMenuButtonItem(
+                      label: t.commentaries,
+                      onPressed: () {
+                        clear();
+                        commentary(i);
+                      },
+                    ),
+                    ContextMenuButtonItem(
+                      label: t.copyText,
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: text));
+                        clear();
+                      },
+                    ),
+                    ContextMenuButtonItem(
+                      label: t.shareText,
+                      onPressed: () async {
+                        final box = ctx.findRenderObject() as RenderBox?;
+                        final origin = box == null
+                            ? null
+                            : box.localToGlobal(Offset.zero) & box.size;
+                        clear();
+                        try {
+                          await SharePlus.instance.share(
+                            ShareParams(
+                              text:
+                                  '$text\n${p.segmentRef(i)}\nhttps://www.sefaria.org/${Uri.encodeComponent(p.segmentRef(i).replaceAll(' ', '_'))}',
+                              sharePositionOrigin: origin,
+                            ),
+                          );
+                        } catch (_) {
+                          if (c.mounted) {
+                            ScaffoldMessenger.of(c).showSnackBar(
+                              SnackBar(content: Text(t.saveError)),
+                            );
+                          }
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              );
+            },
           );
         }
 
@@ -400,6 +605,38 @@ class _Reading extends HookConsumerWidget {
                         color: amber,
                         fontWeight: FontWeight.bold,
                       ),
+                    ),
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: t.newNote,
+                    onPressed: () {
+                      final en =
+                          lang == Language.english ||
+                          (i >= p.hebrew.length || p.hebrew[i].isEmpty);
+                      final text = en
+                          ? (i < p.english.length ? p.english[i] : '')
+                          : p.hebrew[i];
+                      if (text.isNotEmpty) {
+                        editAnnotation(
+                          c,
+                          ref,
+                          p,
+                          i,
+                          text: text,
+                          start: 0,
+                          end: text.length,
+                          english: en,
+                        );
+                      }
+                    },
+                    icon: Icon(
+                      byKind(records, 'annotation').any(
+                            (r) => r['ref'] == p.reference && r['index'] == i,
+                          )
+                          ? Icons.mode_comment
+                          : Icons.mode_comment_outlined,
+                      size: 18,
                     ),
                   ),
                   IconButton(
@@ -526,7 +763,7 @@ class _Reading extends HookConsumerWidget {
                             padding: inset,
                             child: SelectableText(
                               _commentText(item, lang),
-                              style: serif,
+                              style: sourceStyle(_commentText(item, lang)),
                             ),
                           ),
                         ),
@@ -544,6 +781,138 @@ class _Reading extends HookConsumerWidget {
                   },
                 ),
         ),
+        if (selection.value case final selectedText?)
+          Column(
+            children: [
+              Container(
+                color: navy,
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  children: [
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white,
+                      ),
+                      icon: const Icon(Icons.edit_note),
+                      label: Text(t.note),
+                      onPressed: () {
+                        selectedText.clear();
+                        editAnnotation(
+                          c,
+                          ref,
+                          p,
+                          selectedText.index,
+                          text: selectedText.text,
+                          start: selectedText.start,
+                          end: selectedText.end,
+                          english: selectedText.english,
+                        );
+                      },
+                    ),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white,
+                      ),
+                      icon: const Icon(Icons.border_color_outlined),
+                      label: Text(t.highlight),
+                      onPressed: () {
+                        selectedText.clear();
+                        writeLocal(
+                          c,
+                          ref,
+                          (db) => saveAnnotation(
+                            db,
+                            p,
+                            selectedText.index,
+                            text: selectedText.text,
+                            note: '',
+                            color: 0,
+                            group: '',
+                            start: selectedText.start,
+                            end: selectedText.end,
+                            english: selectedText.english,
+                          ),
+                        );
+                      },
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () {
+                        selectedText.clear();
+                        commentary(selectedText.index);
+                      },
+                      child: Text(t.commentaries),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () {
+                        Clipboard.setData(
+                          ClipboardData(text: selectedText.text),
+                        );
+                        selectedText.clear();
+                      },
+                      child: Text(t.copyText),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () async {
+                        final box = c.findRenderObject() as RenderBox?;
+                        selectedText.clear();
+                        try {
+                          await SharePlus.instance.share(
+                            ShareParams(
+                              text:
+                                  '${selectedText.text}\n${selectedText.source}',
+                              sharePositionOrigin: box == null
+                                  ? null
+                                  : box.localToGlobal(Offset.zero) & box.size,
+                            ),
+                          );
+                        } catch (_) {
+                          if (c.mounted) {
+                            ScaffoldMessenger.of(c).showSnackBar(
+                              SnackBar(content: Text(t.saveError)),
+                            );
+                          }
+                        }
+                      },
+                      child: Text(t.shareText),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        t.selectedWords(
+                          count: selectedText.text
+                              .trim()
+                              .split(RegExp(r'\s+'))
+                              .length,
+                          source: selectedText.source,
+                        ),
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: selectedText.clear,
+                      child: Text(t.cancelSelection),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         Material(
           color: ivory,
           child: SafeArea(
@@ -666,7 +1035,8 @@ class _Connections extends HookConsumerWidget {
                           ),
                           SelectableText(
                             _commentText(item, lang),
-                            style: serif.copyWith(height: 1.6, fontSize: 19),
+                            style: sourceStyle(_commentText(item, lang))
+                                .copyWith(height: 1.6, fontSize: 19),
                           ),
                           Wrap(
                             spacing: 6,

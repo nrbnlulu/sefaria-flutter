@@ -106,6 +106,25 @@ class _Saved extends HookConsumerWidget {
     final t = c.t;
     final downloads = ref.watch(savedRefs);
     return asyncBody(ref.watch(entries), (rows) {
+      if (tab.value == 1) {
+        return Column(
+          children: [
+            Padding(
+              padding: inset,
+              child: textTabs(
+                [
+                  t.bookmarks,
+                  '${t.myNotes} · ${_annotations(rows).length}',
+                  t.history,
+                ],
+                tab.value,
+                (v) => tab.value = v,
+              ),
+            ),
+            const Expanded(child: NotesList()),
+          ],
+        );
+      }
       final marks = byKind(rows, 'mark');
       final groups = byKind(
         rows,
@@ -162,7 +181,11 @@ class _Saved extends HookConsumerWidget {
                   ),
                 ),
                 textTabs(
-                  [t.bookmarks, t.notes, t.history],
+                  [
+                    t.bookmarks,
+                    '${t.myNotes} · ${_annotations(rows).length}',
+                    t.history,
+                  ],
                   tab.value,
                   (v) => tab.value = v,
                 ),
@@ -311,7 +334,8 @@ class _Saved extends HookConsumerWidget {
                         ),
                         SelectableText(
                           '${row['excerpt']}',
-                          style: serif.copyWith(fontSize: 20, height: 1.55),
+                          style: sourceStyle('${row['excerpt']}')
+                              .copyWith(fontSize: 20, height: 1.55),
                         ),
                         if ('${row['note'] ?? ''}'.isNotEmpty)
                           Text(
@@ -402,7 +426,8 @@ class _Saved extends HookConsumerWidget {
                     if (!visit)
                       Text(
                         '${row['excerpt']}',
-                        style: serif.copyWith(fontSize: 18),
+                        style: sourceStyle('${row['excerpt']}')
+                            .copyWith(fontSize: 18),
                         maxLines: 4,
                         overflow: TextOverflow.ellipsis,
                       ),

@@ -104,6 +104,61 @@ String clean(dynamic value) {
   return value is String ? html.parseFragment(value).text?.trim() ?? '' : '';
 }
 
+/// An annotation is independent of a bookmark; several selections may be saved
+/// in the same verse, including overlapping selections and both languages.
+Future<void> saveAnnotation(
+  Database db,
+  Passage p,
+  int index, {
+  String? id,
+  required String text,
+  required String note,
+  required int color,
+  required String group,
+  required int start,
+  required int end,
+  required bool english,
+}) => db.transaction((txn) async {
+  final source = english ? p.english[index] : p.hebrew[index];
+  if (start < 0 ||
+      end <= start ||
+      end > source.length ||
+      source.substring(start, end) != text) {
+    throw ArgumentError('The selected text no longer matches the source.');
+  }
+  await stringMapStoreFactory
+      .store('downloads')
+      .record(p.reference)
+      .put(txn, p.toMap());
+  final fields = <String, Object?>{
+    'kind': 'annotation',
+    'time': DateTime.now().millisecondsSinceEpoch,
+    ...position(p, index),
+    'source': p.segmentRef(index),
+    'label': '${p.heReference}:${index + 1}',
+    'excerpt': text,
+    'note': note,
+    'color': color.clamp(0, 3),
+    'group': group,
+    'start': start,
+    'end': end,
+    'english': english,
+  };
+  if (id == null) {
+    // Sembast's generated keys avoid replacing another note on this verse.
+    await journal.add(txn, fields);
+  } else {
+    await journal.record(id).put(txn, fields);
+  }
+  if (group.isNotEmpty) {
+    await journal.record('group/$group').put(txn, {
+      'kind': 'group',
+      'name': group,
+      'time': DateTime.now().millisecondsSinceEpoch,
+    });
+  }
+});
+
 String bilingual(dynamic value, bool he) {
   if (value is! Map) return clean(value);
   final preferred = clean(value[he ? 'he' : 'en']);

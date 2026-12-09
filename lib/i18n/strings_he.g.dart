@@ -426,6 +426,66 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	/// he: 'העת החדשה'
 	String get modernEra => 'העת החדשה';
 
+	/// he: 'הערה חדשה'
+	String get newNote => 'הערה חדשה';
+
+	/// he: 'ההערות שלי'
+	String get myNotes => 'ההערות שלי';
+
+	/// he: 'ההערה שלך'
+	String get yourNote => 'ההערה שלך';
+
+	/// he: 'שמור הערה'
+	String get saveNote => 'שמור הערה';
+
+	/// he: 'סימון'
+	String get highlight => 'סימון';
+
+	/// he: 'צבע סימון'
+	String get highlightColor => 'צבע סימון';
+
+	/// he: 'זהב'
+	String get gold => 'זהב';
+
+	/// he: 'כחול'
+	String get blue => 'כחול';
+
+	/// he: 'ירוק'
+	String get green => 'ירוק';
+
+	/// he: 'ורוד'
+	String get pink => 'ורוד';
+
+	/// he: 'העתק'
+	String get copyText => 'העתק';
+
+	/// he: 'שתף'
+	String get shareText => 'שתף';
+
+	/// he: 'בטל בחירה'
+	String get cancelSelection => 'בטל בחירה';
+
+	/// he: 'נבחרו $count מילים · $source'
+	String selectedWords({required Object count, required Object source}) => 'נבחרו ${count} מילים · ${source}';
+
+	/// he: 'לפי ספר'
+	String get byBook => 'לפי ספר';
+
+	/// he: 'לפי תאריך'
+	String get byDate => 'לפי תאריך';
+
+	/// he: 'לפי אוסף'
+	String get byCollection => 'לפי אוסף';
+
+	/// he: 'ייצוא כל ההערות'
+	String get exportNotes => 'ייצוא כל ההערות';
+
+	/// he: 'כל הצבעים'
+	String get allColors => 'כל הצבעים';
+
+	/// he: 'ללא אוסף'
+	String get noCollection => 'ללא אוסף';
+
 	/// he: 'הצג הכל'
 	String get showAll => 'הצג הכל';
 
@@ -605,6 +665,26 @@ extension on Translations {
 			'rishonim' => 'ראשונים',
 			'acharonim' => 'אחרונים',
 			'modernEra' => 'העת החדשה',
+			'newNote' => 'הערה חדשה',
+			'myNotes' => 'ההערות שלי',
+			'yourNote' => 'ההערה שלך',
+			'saveNote' => 'שמור הערה',
+			'highlight' => 'סימון',
+			'highlightColor' => 'צבע סימון',
+			'gold' => 'זהב',
+			'blue' => 'כחול',
+			'green' => 'ירוק',
+			'pink' => 'ורוד',
+			'copyText' => 'העתק',
+			'shareText' => 'שתף',
+			'cancelSelection' => 'בטל בחירה',
+			'selectedWords' => ({required Object count, required Object source}) => 'נבחרו ${count} מילים · ${source}',
+			'byBook' => 'לפי ספר',
+			'byDate' => 'לפי תאריך',
+			'byCollection' => 'לפי אוסף',
+			'exportNotes' => 'ייצוא כל ההערות',
+			'allColors' => 'כל הצבעים',
+			'noCollection' => 'ללא אוסף',
 			'showAll' => 'הצג הכל',
 			'searchTexts' => 'חיפוש בטקסטים',
 			'searchForText' => ({required Object query}) => 'חפש ״${query}״ בכל הטקסטים',

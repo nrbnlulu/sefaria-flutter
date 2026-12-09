@@ -7,6 +7,7 @@ environment:
   sdk: ^3.13.7
 
 dependencies:
+  file_selector: ^1.1.0
   flutter:
     sdk: flutter
   flutter_hooks: ^0.21.4
@@ -21,6 +22,7 @@ dependencies:
   scrollable_positioned_list: ^0.3.8
   sembast: ^3.10.1
   sembast_web: ^2.4.7
+  share_plus: ^13.3.1
   slang: ^4.19.3
   slang_flutter: ^4.19.0
 
@@ -34,7 +36,11 @@ flutter:
     - assets/fonts/heebo-LICENSE.txt
     - assets/fonts/frankruhllibre-LICENSE.txt
     - assets/fonts/sourceserif4-LICENSE.txt
+    - assets/fonts/notoserifhebrew-LICENSE.txt
   fonts:
+    - family: Noto Serif Hebrew
+      fonts:
+        - asset: assets/fonts/notoserifhebrew.ttf
     - family: Heebo
       fonts:
         - asset: assets/fonts/heebo.ttf

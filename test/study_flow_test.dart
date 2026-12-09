@@ -309,7 +309,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text(t.notes));
+    await tester.tap(find.text('${t.myNotes} · 1'));
     await tester.pumpAndSettle();
     expect(find.text('הערה מקומית'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'לא קיים');

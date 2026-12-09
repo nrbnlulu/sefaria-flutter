@@ -580,7 +580,9 @@ class _SourceTile extends ConsumerWidget {
           d == null ? category : clean(d[he(c) ? 'he' : 'text']),
           maxLines: 3,
           overflow: TextOverflow.ellipsis,
-          style: serif.copyWith(fontSize: 17),
+          style: sourceStyle(
+            d == null ? category : clean(d[he(c) ? 'he' : 'text']),
+          ).copyWith(fontSize: 17),
         ),
         onTap: () => openText(c, reference),
       ),
@@ -922,7 +924,8 @@ class _Hits extends ConsumerWidget {
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       text: TextSpan(
-                        style: serif.copyWith(fontSize: 18),
+                        style: sourceStyle(clean(snippet))
+                            .copyWith(fontSize: 18),
                         children: [
                           for (final match in RegExp(
                             r'<b>(.*?)</b>|([^<]+)',

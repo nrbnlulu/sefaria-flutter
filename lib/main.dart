@@ -1,13 +1,18 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:kosher_dart/kosher_dart.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:sembast/sembast.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'i18n/strings.g.dart';
 import 'library.dart';
@@ -17,6 +22,7 @@ part 'book_lookup.dart';
 part 'home.dart';
 part 'reader.dart';
 part 'personal.dart';
+part 'notes.dart';
 
 const navy = Color(0xff1f3a5f),
     paper = Color(0xfff7f3ea),
@@ -30,6 +36,15 @@ const serif = TextStyle(
   fontWeight: FontWeight.w600,
   color: ink,
 );
+// Frank Ruhl Libre has vowels but no biblical accents (U+0591–U+05AF).
+// Use one font for the entire pointed run so the web renderer never splits a
+// base letter and its marks across fonts, losing their OpenType anchors.
+String hebrewFont(String text) =>
+    RegExp(r'[\u0591-\u05af\u05c4-\u05c5]').hasMatch(text)
+    ? 'Noto Serif Hebrew'
+    : 'Frank Ruhl Libre';
+TextStyle sourceStyle(String text) =>
+    serif.copyWith(fontFamily: hebrewFont(text));
 const inset = EdgeInsets.symmetric(horizontal: 20, vertical: 12);
 bool he(BuildContext c) => TranslationProvider.of(c).locale == AppLocale.he;
 final formatter = HebrewDateFormatter()..hebrewFormat = true;
