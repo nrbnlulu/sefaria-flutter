@@ -111,7 +111,7 @@ class _Saved extends HookConsumerWidget {
           children: [
             Padding(
               padding: inset,
-              child: textTabs(
+              child: _SearchTabs(
                 [
                   t.bookmarks,
                   '${t.myNotes} · ${_annotations(rows).length}',
@@ -180,7 +180,7 @@ class _Saved extends HookConsumerWidget {
                           ),
                   ),
                 ),
-                textTabs(
+                _SearchTabs(
                   [
                     t.bookmarks,
                     '${t.myNotes} · ${_annotations(rows).length}',
@@ -340,7 +340,7 @@ class _Saved extends HookConsumerWidget {
                         if ('${row['note'] ?? ''}'.isNotEmpty)
                           Text(
                             '${row['note']}',
-                            style: const TextStyle(color: amber),
+                            style: TextStyle(color: tone(c, amber)),
                           ),
                         FilledButton(
                           onPressed: () {
@@ -369,8 +369,8 @@ class _Saved extends HookConsumerWidget {
                             visit
                                 ? recordTitle(c, row)
                                 : '${he(c) ? row['label'] : row['source']}',
-                            style: const TextStyle(
-                              color: navy,
+                            style: TextStyle(
+                              color: tone(c, navy),
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -438,7 +438,7 @@ class _Saved extends HookConsumerWidget {
                     if ('${row['note'] ?? ''}'.isNotEmpty)
                       Text(
                         '${row['note']}',
-                        style: const TextStyle(color: amber),
+                        style: TextStyle(color: tone(c, amber)),
                       ),
                     if ('${row['group'] ?? ''}'.isNotEmpty)
                       Text('${row['group']}'),
@@ -607,11 +607,11 @@ class _Progress extends ConsumerWidget {
                                   height: 13,
                                   decoration: BoxDecoration(
                                     color: completed.contains(cellRef(i))
-                                        ? navy
-                                        : line,
+                                        ? actionColor(c)
+                                        : tone(c, line),
                                     borderRadius: BorderRadius.circular(3),
                                     border: r['ref'] == cellRef(i)
-                                        ? Border.all(color: amber)
+                                        ? Border.all(color: tone(c, amber))
                                         : null,
                                   ),
                                 ),

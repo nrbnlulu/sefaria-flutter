@@ -88,7 +88,7 @@ Future<void> editAnnotation(
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: _noteTints[color.value],
+                      color: tone(ctx, _noteTints[color.value]),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Column(
@@ -98,8 +98,8 @@ Future<void> editAnnotation(
                           he(ctx)
                               ? '${p.heReference}:${number(ctx, index + 1)}'
                               : p.segmentRef(index),
-                          style: const TextStyle(
-                            color: navy,
+                          style: TextStyle(
+                            color: tone(ctx, navy),
                             fontWeight: FontWeight.bold,
                             fontSize: 12,
                           ),
@@ -149,7 +149,10 @@ Future<void> editAnnotation(
                                 shape: BoxShape.circle,
                                 color: _noteFills[i],
                                 border: Border.all(
-                                  color: color.value == i ? ink : line,
+                                  color: tone(
+                                    ctx,
+                                    color.value == i ? ink : line,
+                                  ),
                                   width: 3,
                                 ),
                               ),
@@ -178,7 +181,9 @@ Future<void> editAnnotation(
                         FilterChip(
                           label: Text(g),
                           labelStyle: TextStyle(
-                            color: group.value == g ? Colors.white : ink,
+                            color: group.value == g
+                                ? Colors.white
+                                : tone(ctx, ink),
                           ),
                           selected: group.value == g,
                           onSelected: (on) => group.value = on ? g : '',
@@ -431,7 +436,10 @@ class NotesList extends HookConsumerWidget {
                     ),
                     Text(
                       '${notes.where((r) => heading(r) == heading(notes[i])).length} ${t.notes}',
-                      style: const TextStyle(fontSize: 12, color: _homeMuted),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: tone(c, _homeMuted),
+                      ),
                     ),
                   ],
                 ),
@@ -500,8 +508,8 @@ class _NoteCard extends ConsumerWidget {
                   Expanded(
                     child: Text(
                       _annotationLabel(c, row),
-                      style: const TextStyle(
-                        color: navy,
+                      style: TextStyle(
+                        color: tone(c, navy),
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
                       ),
@@ -512,7 +520,7 @@ class _NoteCard extends ConsumerWidget {
                       dateLabel(c, row),
                       '${row['group'] ?? ''}',
                     ].where((s) => s.isNotEmpty).join(' · '),
-                    style: const TextStyle(fontSize: 12, color: _homeMuted),
+                    style: TextStyle(fontSize: 12, color: tone(c, _homeMuted)),
                   ),
                   PopupMenuButton<String>(
                     onSelected: (action) async {
@@ -537,7 +545,7 @@ class _NoteCard extends ConsumerWidget {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: _noteTints[_noteColor(row)],
+                  color: tone(c, _noteTints[_noteColor(row)]),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(

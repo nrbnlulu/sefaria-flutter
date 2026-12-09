@@ -16,6 +16,18 @@ Translations live in `lib/i18n`; run `dart run slang` after editing them.
 - **שמורים**: keep offline passages and commentary excerpts, organize bookmarks into collections, write notes, and revisit reading history.
 - **התקדמות**: track completed sections, weekly activity, and study streaks, or start a 365-day Tanakh plan.
 
+Select text in the reader to add a private note, highlight it, open commentary,
+copy it, or use your device's share menu. Notes support four highlight colors,
+collections, editing/deletion, search, grouping by book/date/collection, and
+plain-text export. The reader's notes button filters to the current book.
+There is no חברותא sharing or synchronization.
+
+Use **מראה** on the library screen, or the reader's display settings, to choose
+System, Light, or Dark. The choice is saved locally and applies throughout the
+app. Accented biblical Hebrew uses bundled Noto Serif Hebrew so cantillation
+and vowel points are shaped together on web and native platforms; headings
+retain Frank Ruhl Libre.
+
 Run `flutter pub get`, then `flutter run -d linux` or `flutter run -d chrome`.
 Android and iOS runners are also included. Use `flutter test` and
 `flutter analyze` to check the client.

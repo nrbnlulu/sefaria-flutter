@@ -166,6 +166,11 @@ class TranslationsEn with BaseTranslations<AppLocale, Translations> implements T
 	@override String get rishonim => 'Rishonim';
 	@override String get acharonim => 'Acharonim';
 	@override String get modernEra => 'Modern era';
+	@override String get selectionNote => 'Note';
+	@override String get appearance => 'Appearance';
+	@override String get systemTheme => 'System';
+	@override String get lightTheme => 'Light';
+	@override String get darkTheme => 'Dark';
 	@override String get newNote => 'New note';
 	@override String get myNotes => 'My notes';
 	@override String get yourNote => 'Your note';
@@ -338,6 +343,11 @@ extension on TranslationsEn {
 			'rishonim' => 'Rishonim',
 			'acharonim' => 'Acharonim',
 			'modernEra' => 'Modern era',
+			'selectionNote' => 'Note',
+			'appearance' => 'Appearance',
+			'systemTheme' => 'System',
+			'lightTheme' => 'Light',
+			'darkTheme' => 'Dark',
 			'newNote' => 'New note',
 			'myNotes' => 'My notes',
 			'yourNote' => 'Your note',

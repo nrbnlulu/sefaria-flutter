@@ -31,9 +31,20 @@ class _Home extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(17, 22, 17, 12),
       children: [
-        Text(
-          _greeting(c),
-          style: const TextStyle(fontSize: 14, color: _homeMuted, height: 1.4),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                _greeting(c),
+                style: TextStyle(
+                  fontSize: 14,
+                  color: tone(c, _homeMuted),
+                  height: 1.4,
+                ),
+              ),
+            ),
+            const AppearanceButton(),
+          ],
         ),
         Text(
           t.library,
@@ -65,7 +76,10 @@ class _Home extends ConsumerWidget {
                       child: Text(
                         t.librarySearch,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 15, color: _homeMuted),
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: tone(c, _homeMuted),
+                        ),
                       ),
                     ),
                   ],
@@ -112,7 +126,7 @@ class _Home extends ConsumerWidget {
                   ),
                 ),
               ),
-              const Icon(Icons.navigate_next, color: _homeMuted, size: 19),
+              Icon(Icons.navigate_next, color: tone(c, _homeMuted), size: 19),
             ],
           ),
         ),
@@ -159,9 +173,9 @@ class _Home extends ConsumerWidget {
                                   ),
                                   date: dateLabel(c, first),
                                 ),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
-                            color: _homeMuted,
+                            color: tone(c, _homeMuted),
                           ),
                         ),
                       ],
@@ -169,7 +183,7 @@ class _Home extends ConsumerWidget {
                   ),
                   DecoratedBox(
                     decoration: BoxDecoration(
-                      color: navy,
+                      color: actionColor(c),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Padding(
@@ -199,7 +213,7 @@ class _Home extends ConsumerWidget {
                         percent: '${(progress * 100).round()}%',
                       )
                     : '$completed ${t.chapters}',
-                style: const TextStyle(fontSize: 12, color: _homeMuted),
+                style: TextStyle(fontSize: 12, color: tone(c, _homeMuted)),
               ),
             ],
           ),
@@ -239,9 +253,9 @@ class _Home extends ConsumerWidget {
                           width: 30,
                           child: Text(
                             '${(fraction * 100).round()}%',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: _homeMuted,
+                              color: tone(c, _homeMuted),
                             ),
                           ),
                         ),
@@ -289,7 +303,7 @@ class _Home extends ConsumerWidget {
                   he(c) ? topic.$2 : topic.$3,
                   style: TextStyle(
                     fontSize: 14,
-                    color: i == 0 ? Colors.white : ink,
+                    color: i == 0 ? Colors.white : tone(c, ink),
                   ),
                 ),
               ),
@@ -314,8 +328,8 @@ class _HomeProgress extends StatelessWidget {
     borderRadius: BorderRadius.circular(3),
     trackGap: 0,
     stopIndicatorColor: Colors.transparent,
-    color: navy,
-    backgroundColor: _progressTrack,
+    color: tone(context, navy),
+    backgroundColor: tone(context, _progressTrack),
   );
 }
 
@@ -342,8 +356,8 @@ class _HomeHeading extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Text(
               link!,
-              style: const TextStyle(
-                color: navy,
+              style: TextStyle(
+                color: tone(context, navy),
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
                 decoration: TextDecoration.underline,
@@ -381,7 +395,7 @@ class _DailyTile extends StatelessWidget {
         children: [
           Text(
             bilingual(item['title'], he(c)),
-            style: const TextStyle(fontSize: 12, color: _homeMuted),
+            style: TextStyle(fontSize: 12, color: tone(c, _homeMuted)),
           ),
           Text(
             daf ? c.t.todayDaf : bilingual(item['displayValue'], he(c)),
@@ -398,7 +412,7 @@ class _DailyTile extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 12,
-                color: daf ? navy : amber,
+                color: tone(c, daf ? navy : amber),
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -427,11 +441,11 @@ class _HomeSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: color,
+    color: color == navy ? actionColor(context) : tone(context, color),
     clipBehavior: Clip.antiAlias,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(radius),
-      side: outline ? const BorderSide(color: line) : BorderSide.none,
+      side: outline ? BorderSide(color: tone(context, line)) : BorderSide.none,
     ),
     child: Semantics(
       button: true,
@@ -468,7 +482,7 @@ class _HomeIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CustomPaint(
     size: Size.square(size),
-    painter: _HomeIconPainter(mark, color),
+    painter: _HomeIconPainter(mark, tone(context, color)),
   );
 }
 

@@ -170,7 +170,7 @@ class _Jump extends HookConsumerWidget {
                     Text(t.chooseChapter),
                     Text(
                       '${t.readLabel} ■   ·   ${t.stopped} ◇',
-                      style: const TextStyle(color: amber),
+                      style: TextStyle(color: tone(c, amber)),
                     ),
                     asyncBody(
                       ref.watch(shape),
@@ -213,15 +213,21 @@ class _Jump extends HookConsumerWidget {
                                             style: OutlinedButton.styleFrom(
                                               padding: EdgeInsets.zero,
                                               backgroundColor: active
-                                                  ? navy
+                                                  ? actionColor(c)
                                                   : read.contains(target)
-                                                  ? const Color(0xffdce3ec)
-                                                  : paper,
+                                                  ? tone(
+                                                      c,
+                                                      const Color(0xffdce3ec),
+                                                    )
+                                                  : tone(c, paper),
                                               foregroundColor: active
                                                   ? Colors.white
-                                                  : ink,
+                                                  : tone(c, ink),
                                               side: BorderSide(
-                                                color: last ? amber : line,
+                                                color: tone(
+                                                  c,
+                                                  last ? amber : line,
+                                                ),
                                                 width: last ? 2 : 1,
                                               ),
                                               shape: RoundedRectangleBorder(
@@ -574,7 +580,7 @@ class _SourceTile extends ConsumerWidget {
       child: ListTile(
         title: Text(
           he(c) ? (d?['heRef'] ?? reference) : reference,
-          style: const TextStyle(color: navy, fontWeight: FontWeight.bold),
+          style: TextStyle(color: tone(c, navy), fontWeight: FontWeight.bold),
         ),
         subtitle: Text(
           d == null ? category : clean(d[he(c) ? 'he' : 'text']),
@@ -866,9 +872,9 @@ class _DirectSource extends ConsumerWidget {
     final target = name?['is_ref'] == true ? name!['ref'] : source?['ref'];
     if (target == null) return const SizedBox.shrink();
     return Card(
-      color: const Color(0xffefe7d5),
+      color: tone(c, const Color(0xffefe7d5)),
       child: ListTile(
-        leading: const Icon(Icons.menu_book, color: amber),
+        leading: Icon(Icons.menu_book, color: tone(c, amber)),
         title: Text(c.t.phrase),
         subtitle: Text(
           name?['is_ref'] == true
@@ -915,8 +921,8 @@ class _Hits extends ConsumerWidget {
                     contentPadding: EdgeInsets.zero,
                     title: Text(
                       title,
-                      style: const TextStyle(
-                        color: navy,
+                      style: TextStyle(
+                        color: tone(c, navy),
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -925,7 +931,7 @@ class _Hits extends ConsumerWidget {
                       overflow: TextOverflow.ellipsis,
                       text: TextSpan(
                         style: sourceStyle(clean(snippet))
-                            .copyWith(fontSize: 18),
+                            .copyWith(fontSize: 18, color: tone(c, ink)),
                         children: [
                           for (final match in RegExp(
                             r'<b>(.*?)</b>|([^<]+)',
@@ -935,8 +941,11 @@ class _Hits extends ConsumerWidget {
                               text: match[1] ?? match[2],
                               style: match[1] == null
                                   ? null
-                                  : const TextStyle(
-                                      backgroundColor: Color(0xfff4dd98),
+                                  : TextStyle(
+                                      backgroundColor: tone(
+                                        c,
+                                        const Color(0xfff4dd98),
+                                      ),
                                     ),
                             ),
                         ],

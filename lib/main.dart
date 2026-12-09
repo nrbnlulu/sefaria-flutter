@@ -23,6 +23,7 @@ part 'home.dart';
 part 'reader.dart';
 part 'personal.dart';
 part 'notes.dart';
+part 'appearance.dart';
 
 const navy = Color(0xff1f3a5f),
     paper = Color(0xfff7f3ea),
@@ -34,7 +35,6 @@ const serif = TextStyle(
   fontFamily: 'Frank Ruhl Libre',
   fontSize: 22,
   fontWeight: FontWeight.w600,
-  color: ink,
 );
 // Frank Ruhl Libre has vowels but no biblical accents (U+0591–U+05AF).
 // Use one font for the entire pointed run so the web renderer never splits a
@@ -53,76 +53,19 @@ String number(BuildContext c, int n) =>
 void main() =>
     runApp(TranslationProvider(child: const ProviderScope(child: ReaderApp())));
 
-class ReaderApp extends StatelessWidget {
+class ReaderApp extends ConsumerWidget {
   const ReaderApp({super.key});
   @override
-  Widget build(BuildContext context) => MaterialApp(
+  Widget build(BuildContext context, WidgetRef ref) => MaterialApp(
     title: context.t.app,
     debugShowCheckedModeBanner: false,
     locale: TranslationProvider.of(context).flutterLocale,
     supportedLocales: AppLocaleUtils.supportedLocales,
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: ThemeData(
-      fontFamily: 'Heebo',
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: navy,
-        surface: ivory,
-      ).copyWith(primary: navy, secondary: amber, onSurface: ink),
-      scaffoldBackgroundColor: paper,
-      appBarTheme: const AppBarTheme(
-        backgroundColor: paper,
-        foregroundColor: ink,
-        centerTitle: false,
-        titleTextStyle: TextStyle(
-          fontFamily: 'Frank Ruhl Libre',
-          fontSize: 30,
-          fontWeight: FontWeight.bold,
-          color: ink,
-        ),
-      ),
-      dividerColor: line,
-      cardTheme: CardThemeData(
-        color: ivory,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: line),
-        ),
-      ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: ivory,
-        indicatorColor: Colors.transparent,
-        height: 80,
-        labelTextStyle: WidgetStateProperty.resolveWith(
-          (states) => TextStyle(
-            fontSize: 11,
-            height: 1.25,
-            fontWeight: states.contains(WidgetState.selected)
-                ? FontWeight.w700
-                : FontWeight.w500,
-            color: states.contains(WidgetState.selected) ? navy : _homeMuted,
-          ),
-        ),
-      ),
-      chipTheme: ChipThemeData(
-        backgroundColor: ivory,
-        selectedColor: navy,
-        showCheckmark: false,
-        shape: const StadiumBorder(),
-        side: const BorderSide(color: line),
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: ivory,
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: line),
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: line),
-        ),
-      ),
+    theme: appTheme(Brightness.light),
+    darkTheme: appTheme(Brightness.dark),
+    themeMode: ref.watch(
+      entries.select((state) => _themeMode(state.value ?? [])),
     ),
     home: const LibraryPage(),
   );
@@ -138,15 +81,17 @@ Widget shell(Widget child) => Center(
     child: child,
   ),
 );
-Widget panel(Widget child, {Color color = ivory}) => Container(
-  width: double.infinity,
-  padding: const EdgeInsets.all(16),
-  decoration: BoxDecoration(
-    color: color,
-    borderRadius: BorderRadius.circular(16),
-    border: Border.all(color: line),
+Widget panel(Widget child, {Color color = ivory}) => Builder(
+  builder: (c) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: color == navy ? actionColor(c) : tone(c, color),
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: tone(c, line)),
+    ),
+    child: child,
   ),
-  child: child,
 );
 Widget section(String title, [String? link, VoidCallback? action]) => Row(
   children: [
@@ -160,60 +105,66 @@ Widget section(String title, [String? link, VoidCallback? action]) => Row(
   ],
 );
 Widget choices(List<String> labels, int selected, ValueChanged<int> change) =>
-    SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        spacing: 7,
-        children: [
-          for (var i = 0; i < labels.length; i++)
-            ChoiceChip(
-              label: Text(
-                labels[i],
-                style: TextStyle(color: i == selected ? Colors.white : ink),
+    Builder(
+      builder: (c) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          spacing: 7,
+          children: [
+            for (var i = 0; i < labels.length; i++)
+              ChoiceChip(
+                label: Text(
+                  labels[i],
+                  style: TextStyle(
+                    color: i == selected ? Colors.white : tone(c, ink),
+                  ),
+                ),
+                selected: i == selected,
+                onSelected: (_) => change(i),
               ),
-              selected: i == selected,
-              onSelected: (_) => change(i),
-            ),
-        ],
+          ],
+        ),
       ),
     );
 Widget textTabs(List<String> labels, int selected, ValueChanged<int> change) =>
-    SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (var i = 0; i < labels.length; i++)
-            Semantics(
-              selected: selected == i,
-              button: true,
-              child: InkWell(
-                onTap: () => change(i),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(
-                        color: selected == i ? navy : line,
-                        width: selected == i ? 3 : 1,
+    Builder(
+      builder: (c) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (var i = 0; i < labels.length; i++)
+              Semantics(
+                selected: selected == i,
+                button: true,
+                child: InkWell(
+                  onTap: () => change(i),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: tone(c, selected == i ? navy : line),
+                          width: selected == i ? 3 : 1,
+                        ),
                       ),
                     ),
-                  ),
-                  child: Text(
-                    labels[i],
-                    style: TextStyle(
-                      color: selected == i ? navy : ink,
-                      fontWeight: selected == i
-                          ? FontWeight.bold
-                          : FontWeight.normal,
+                    child: Text(
+                      labels[i],
+                      style: TextStyle(
+                        color: tone(c, selected == i ? navy : ink),
+                        fontWeight: selected == i
+                            ? FontWeight.bold
+                            : FontWeight.normal,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
 Widget asyncBody<T>(
@@ -248,7 +199,7 @@ Future<T?> sheet<T>(BuildContext c, Widget child) => showModalBottomSheet<T>(
   isScrollControlled: true,
   showDragHandle: true,
   useSafeArea: true,
-  backgroundColor: ivory,
+  backgroundColor: tone(c, ivory),
   builder: (sheetContext) => Padding(
     padding: EdgeInsets.only(
       bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
@@ -306,8 +257,8 @@ Widget _navigation(BuildContext c, int active, ValueChanged<int> select) {
     _HomeMark.progress,
   ];
   return DecoratedBox(
-    decoration: const BoxDecoration(
-      border: Border(top: BorderSide(color: line)),
+    decoration: BoxDecoration(
+      border: Border(top: BorderSide(color: tone(c, line))),
     ),
     child: Padding(
       padding: const EdgeInsets.only(top: 1),
@@ -319,7 +270,7 @@ Widget _navigation(BuildContext c, int active, ValueChanged<int> select) {
             NavigationDestination(
               icon: _HomeIcon(
                 marks[i],
-                color: i == active ? navy : _homeMuted,
+                color: tone(c, i == active ? navy : _homeMuted),
                 size: 23,
               ),
               label: labels[i],
@@ -361,6 +312,7 @@ class LibraryPage extends HookConsumerWidget {
           : AppBar(
               title: Text(labels[tab]),
               actions: [
+                const AppearanceButton(),
                 IconButton(
                   tooltip: t.locale,
                   icon: const Icon(Icons.language),

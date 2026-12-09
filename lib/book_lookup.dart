@@ -9,7 +9,7 @@ class _SearchTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: const Color(0xffece5d6),
+      color: tone(context, _progressTrack),
       borderRadius: BorderRadius.circular(12),
     ),
     child: Padding(
@@ -30,7 +30,9 @@ class _SearchTabs extends StatelessWidget {
                       horizontal: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: i == active ? ivory : Colors.transparent,
+                      color: i == active
+                          ? tone(context, ivory)
+                          : Colors.transparent,
                       borderRadius: BorderRadius.circular(9),
                     ),
                     child: Text(
@@ -292,9 +294,9 @@ class _BookLookup extends HookConsumerWidget {
                     children: [
                       Text(
                         eras[period] ?? t.periods,
-                        style: const TextStyle(fontSize: 13, color: navy),
+                        style: TextStyle(fontSize: 13, color: tone(c, navy)),
                       ),
-                      const Icon(Icons.arrow_drop_down, color: navy),
+                      Icon(Icons.arrow_drop_down, color: tone(c, navy)),
                     ],
                   ),
                 ),
@@ -321,14 +323,14 @@ class _BookLookup extends HookConsumerWidget {
           _LookupHeading(t.searchTexts),
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.search, color: navy),
+            leading: Icon(Icons.search, color: tone(c, navy)),
             title: Text(t.searchForText(query: term)),
             onTap: searchTexts,
           ),
           if (visibleAuthors.firstOrNull case final author?)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.tag, color: navy),
+              leading: Icon(Icons.tag, color: tone(c, navy)),
               title: Text(t.authorTopic(name: _entityName(c, author))),
               onTap: () => push(c, _Topic(slug: author['slug'] as String)),
             ),
@@ -388,10 +390,10 @@ class _LookupHeading extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 9),
           child: Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
-              color: Color(0xff5e5850),
+              color: tone(c, _homeMuted),
             ),
           ),
         ),
@@ -418,8 +420,8 @@ class _AuthorTile extends StatelessWidget {
         margin: EdgeInsets.zero,
         child: ListTile(
           leading: CircleAvatar(
-            backgroundColor: const Color(0xffe3e8ee),
-            foregroundColor: navy,
+            backgroundColor: tone(c, _coolTile),
+            foregroundColor: tone(c, navy),
             child: Text(
               name.split(' ').first.characters.take(7).toString(),
               style: const TextStyle(
@@ -462,7 +464,7 @@ class _LookupHighlight extends StatelessWidget {
           TextSpan(text: label.substring(0, match.start)),
           TextSpan(
             text: label.substring(match.start, match.end),
-            style: const TextStyle(backgroundColor: Color(0xfff4dd98)),
+            style: TextStyle(backgroundColor: tone(c, const Color(0xfff4dd98))),
           ),
           TextSpan(text: label.substring(match.end)),
         ],
@@ -510,7 +512,7 @@ class _BookTile extends ConsumerWidget {
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: leading
-              ? const Icon(Icons.menu_book_outlined, color: amber)
+              ? Icon(Icons.menu_book_outlined, color: tone(c, amber))
               : null,
           title: _LookupHighlight(
             he(c) ? book.hebrew : book.title,
@@ -522,7 +524,7 @@ class _BookTile extends ConsumerWidget {
               : _LookupHighlight(
                   details,
                   query,
-                  const TextStyle(fontSize: 13, color: Color(0xff5e5850)),
+                  TextStyle(fontSize: 13, color: tone(c, _homeMuted)),
                 ),
           trailing: visits.isNotEmpty
               ? Chip(
@@ -690,10 +692,7 @@ class _AuthorPage extends HookConsumerWidget {
             children: [
               Text(title, style: serif.copyWith(fontSize: 38)),
               if (metadata.isNotEmpty)
-                Text(
-                  metadata,
-                  style: const TextStyle(color: Color(0xff5e5850)),
-                ),
+                Text(metadata, style: TextStyle(color: tone(c, _homeMuted))),
               if (biography.isNotEmpty) ...[
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 14),

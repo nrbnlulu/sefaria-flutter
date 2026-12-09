@@ -2,6 +2,26 @@ part of 'main.dart';
 
 enum Language { hebrew, both, english }
 
+Widget _selectionAction(String label, IconData icon, VoidCallback run) =>
+    Expanded(
+      child: TextButton(
+        style: TextButton.styleFrom(
+          foregroundColor: Colors.white,
+          minimumSize: const Size(0, 52),
+          padding: const EdgeInsets.all(4),
+        ),
+        onPressed: run,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 20),
+            const SizedBox(height: 3),
+            Text(label, style: const TextStyle(fontSize: 11)),
+          ],
+        ),
+      ),
+    );
+
 class ReaderPage extends HookConsumerWidget {
   const ReaderPage({super.key, required this.reference, this.index});
   final String reference;
@@ -93,6 +113,9 @@ class ReaderPage extends HookConsumerWidget {
                               font.value = v;
                             },
                           ),
+                          const SizedBox(height: 12),
+                          Text(t.appearance),
+                          const AppearanceSettings(),
                         ],
                       ),
                       actions: [
@@ -425,8 +448,12 @@ class _Reading extends HookConsumerWidget {
                             : const Color(0xfff5e1a3))
                       : mark == null
                       ? null
-                      : _noteTints[_noteColor(mark)],
-                  color: mark != null || match != null ? ink : null,
+                      : tone(c, _noteTints[_noteColor(mark)]),
+                  color: match != null
+                      ? ink
+                      : mark != null
+                      ? tone(c, ink)
+                      : null,
                 ),
               ),
             );
@@ -501,14 +528,16 @@ class _Reading extends HookConsumerWidget {
               });
               return Theme(
                 data: Theme.of(ctx).copyWith(
-                  colorScheme: Theme.of(ctx).colorScheme
-                      .copyWith(surface: navy, onSurface: Colors.white),
+                  colorScheme: Theme.of(ctx).colorScheme.copyWith(
+                    surface: actionColor(ctx),
+                    onSurface: Colors.white,
+                  ),
                 ),
                 child: AdaptiveTextSelectionToolbar.buttonItems(
                   anchors: editable.contextMenuAnchors,
                   buttonItems: [
                     ContextMenuButtonItem(
-                      label: t.note,
+                      label: t.selectionNote,
                       onPressed: () {
                         clear();
                         editAnnotation(
@@ -601,8 +630,8 @@ class _Reading extends HookConsumerWidget {
                   Expanded(
                     child: Text(
                       number(c, i + 1),
-                      style: const TextStyle(
-                        color: amber,
+                      style: TextStyle(
+                        color: tone(c, amber),
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -785,38 +814,32 @@ class _Reading extends HookConsumerWidget {
           Column(
             children: [
               Container(
-                color: navy,
+                margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: actionColor(c),
+                  borderRadius: BorderRadius.circular(14),
+                ),
                 width: double.infinity,
-                child: Wrap(
-                  alignment: WrapAlignment.center,
+                child: Row(
                   children: [
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        foregroundColor: Colors.white,
-                      ),
-                      icon: const Icon(Icons.edit_note),
-                      label: Text(t.note),
-                      onPressed: () {
-                        selectedText.clear();
-                        editAnnotation(
-                          c,
-                          ref,
-                          p,
-                          selectedText.index,
-                          text: selectedText.text,
-                          start: selectedText.start,
-                          end: selectedText.end,
-                          english: selectedText.english,
-                        );
-                      },
-                    ),
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        foregroundColor: Colors.white,
-                      ),
-                      icon: const Icon(Icons.border_color_outlined),
-                      label: Text(t.highlight),
-                      onPressed: () {
+                    _selectionAction(t.selectionNote, Icons.edit_note, () {
+                      selectedText.clear();
+                      editAnnotation(
+                        c,
+                        ref,
+                        p,
+                        selectedText.index,
+                        text: selectedText.text,
+                        start: selectedText.start,
+                        end: selectedText.end,
+                        english: selectedText.english,
+                      );
+                    }),
+                    _selectionAction(
+                      t.highlight,
+                      Icons.border_color_outlined,
+                      () {
                         selectedText.clear();
                         writeLocal(
                           c,
@@ -836,55 +859,35 @@ class _Reading extends HookConsumerWidget {
                         );
                       },
                     ),
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: () {
-                        selectedText.clear();
-                        commentary(selectedText.index);
-                      },
-                      child: Text(t.commentaries),
-                    ),
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: () {
-                        Clipboard.setData(
-                          ClipboardData(text: selectedText.text),
+                    _selectionAction(t.commentaries, Icons.forum_outlined, () {
+                      selectedText.clear();
+                      commentary(selectedText.index);
+                    }),
+                    _selectionAction(t.copyText, Icons.copy_outlined, () {
+                      Clipboard.setData(ClipboardData(text: selectedText.text));
+                      selectedText.clear();
+                    }),
+                    _selectionAction(t.shareText, Icons.ios_share, () async {
+                      final box = c.findRenderObject() as RenderBox?;
+                      selectedText.clear();
+                      try {
+                        await SharePlus.instance.share(
+                          ShareParams(
+                            text:
+                                '${selectedText.text}\n${selectedText.source}',
+                            sharePositionOrigin: box == null
+                                ? null
+                                : box.localToGlobal(Offset.zero) & box.size,
+                          ),
                         );
-                        selectedText.clear();
-                      },
-                      child: Text(t.copyText),
-                    ),
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        foregroundColor: Colors.white,
-                      ),
-                      onPressed: () async {
-                        final box = c.findRenderObject() as RenderBox?;
-                        selectedText.clear();
-                        try {
-                          await SharePlus.instance.share(
-                            ShareParams(
-                              text:
-                                  '${selectedText.text}\n${selectedText.source}',
-                              sharePositionOrigin: box == null
-                                  ? null
-                                  : box.localToGlobal(Offset.zero) & box.size,
-                            ),
-                          );
-                        } catch (_) {
-                          if (c.mounted) {
-                            ScaffoldMessenger.of(c).showSnackBar(
-                              SnackBar(content: Text(t.saveError)),
-                            );
-                          }
+                      } catch (_) {
+                        if (c.mounted) {
+                          ScaffoldMessenger.of(
+                            c,
+                          ).showSnackBar(SnackBar(content: Text(t.saveError)));
                         }
-                      },
-                      child: Text(t.shareText),
-                    ),
+                      }
+                    }),
                   ],
                 ),
               ),
@@ -914,7 +917,7 @@ class _Reading extends HookConsumerWidget {
             ],
           ),
         Material(
-          color: ivory,
+          color: tone(c, ivory),
           child: SafeArea(
             top: false,
             child: Padding(
@@ -1031,7 +1034,7 @@ class _Connections extends HookConsumerWidget {
                         children: [
                           Text(
                             '${he(c) ? item.heTitle : item.title}  ${item.period}',
-                            style: const TextStyle(color: amber),
+                            style: TextStyle(color: tone(c, amber)),
                           ),
                           SelectableText(
                             _commentText(item, lang),

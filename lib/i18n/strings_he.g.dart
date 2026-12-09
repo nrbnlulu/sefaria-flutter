@@ -426,6 +426,21 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	/// he: 'העת החדשה'
 	String get modernEra => 'העת החדשה';
 
+	/// he: 'הערה'
+	String get selectionNote => 'הערה';
+
+	/// he: 'מראה'
+	String get appearance => 'מראה';
+
+	/// he: 'מערכת'
+	String get systemTheme => 'מערכת';
+
+	/// he: 'בהיר'
+	String get lightTheme => 'בהיר';
+
+	/// he: 'כהה'
+	String get darkTheme => 'כהה';
+
 	/// he: 'הערה חדשה'
 	String get newNote => 'הערה חדשה';
 
@@ -665,6 +680,11 @@ extension on Translations {
 			'rishonim' => 'ראשונים',
 			'acharonim' => 'אחרונים',
 			'modernEra' => 'העת החדשה',
+			'selectionNote' => 'הערה',
+			'appearance' => 'מראה',
+			'systemTheme' => 'מערכת',
+			'lightTheme' => 'בהיר',
+			'darkTheme' => 'כהה',
 			'newNote' => 'הערה חדשה',
 			'myNotes' => 'ההערות שלי',
 			'yourNote' => 'ההערה שלך',
