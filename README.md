@@ -1,46 +1,44 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<img src="assets/icon.svg" width="72" height="72" alt="קורא ספריא — ספר פתוח וסימנייה">
 
-# sefaria-flutter
+# קורא ספריא · sefaria-flutter
 
-[Open the web app](https://nrbnlulu.github.io/sefaria-flutter/) ·
-[Download the Android APK](https://github.com/nrbnlulu/sefaria-flutter/releases/latest)
+ספריית הלימוד שלכם: קריאה בעברית, פירושים לצד הטקסט, הערות אישיות ומעקב אחר ההתקדמות — בלי לפתוח חשבון.
 
-A Hebrew-first Flutter reader for Sefaria's public library. Tap a text segment
-or **מפרשים** to read its linked commentary from Sefaria (requires internet).
-The language button switches the interface between Hebrew and English.
-Translations live in `lib/i18n`; run `dart run slang` after editing them.
+**[פתיחה בדפדפן](https://nrbnlulu.github.io/sefaria-flutter/)** ·
+**[הורדת האפליקציה ל־Android](https://github.com/nrbnlulu/sefaria-flutter/releases/latest)**
 
-- **ספרייה**: resume at your last segment, open today's parashah or daf, or jump to a book and chapter.
-- **נושאים**: browse sources, subtopics, related topics, and public source sheets.
-- **חיפוש**: search Sefaria's texts, books, authors, commentaries, topics, and sheets. Browse an author's works or follow them from their profile; followed authors appear under **שמורים**. In the reader, search the current section or the whole book.
-- **שמורים**: keep offline passages and commentary excerpts, organize bookmarks into collections, write notes, and revisit reading history.
-- **התקדמות**: track completed sections, weekly activity, and study streaks, or start a 365-day Tanakh plan.
+## הצצה לאפליקציה
 
-Select text in the reader to add a private note, highlight it, open commentary,
-copy it, or use your device's share menu. Notes support four highlight colors,
-collections, editing/deletion, search, grouping by book/date/collection, and
-plain-text export. The reader's notes button filters to the current book.
-There is no חברותא sharing or synchronization.
+הדגמת תכונות מתוך האפליקציה, עם כיתוב בעברית וללא קריינות.
 
-Use **מראה** on the library screen, or the reader's display settings, to choose
-System, Light, or Dark. The choice is saved locally and applies throughout the
-app. Accented biblical Hebrew uses bundled Noto Serif Hebrew so cantillation
-and vowel points are shaped together on web and native platforms; headings
-retain Frank Ruhl Libre.
+https://github.com/user-attachments/assets/a5301edc-7a7d-48e5-9edd-24c53eb0b0e4
 
-Run `flutter pub get`, then `flutter run -d linux` or `flutter run -d chrome`.
-Android and iOS runners are also included. Use `flutter test` and
-`flutter analyze` to check the client.
+[לסרטון ולפרטים נוספים](https://github.com/nrbnlulu/sefaria-flutter/issues/1#issuecomment-7581499306)
 
-Pushes to `master` deploy the web build to GitHub Pages. To publish an Android
-APK, bump both the version and build number in `pubspec.yaml`, then push a
-matching tag (such as `v0.1.0`). The workflow signs the APK with the repository's
-`ANDROID_RELEASE_KEYSTORE_BASE64` and `ANDROID_RELEASE_KEYSTORE_PASSWORD`
-Actions secrets and attaches it to the release.
+## קוראים ומעמיקים
 
-The app reads public content directly from Sefaria. Riverpod manages requests
-and local state; Flutter Hooks manages screen interactions. Bookmarks, notes,
-history, progress, and preferences are stored on the device using Sembast
-(IndexedDB on web). No account or sync service is used. Downloaded sections,
-saved excerpts, notes, and progress work offline. Searching Sefaria, browsing
-topics, and loading new texts or commentary require a connection.
+- **ספרייה ולימוד יומי** — חוזרים למקום הקריאה האחרון, פותחים את פרשת השבוע או הדף היומי, וקופצים לספר ולפרק.
+- **פירושים שעוקבים אחרי הקריאה** — קו קריאה זהוב מסמן את הפסוק שבמיקוד. גוללים בטקסט, והפירוש של אותו מפרש מתעדכן בהתאם. אפשר גם ללחוץ על פסוק כדי למקד אותו.
+- **נעילה לפסוק** — רוצים להתעכב על פירוש? נועלים אותו וממשיכים לגלול בטקסט. הפסוק הנעול נשאר מוצלל, וכפתור מחזיר את הפירוש לפסוק הנוכחי.
+- **בחירת מפרש** — חיפוש לפי שם, קבוצות לפי תקופות, ניווט בין מפרשים ורשימת ״המפרשים שלי״ בראש הבורר. כשאין פירוש על הפסוק, מוצג היכן נמצא הפירוש הבא של אותו מפרש בפרק, אם ישנו.
+- **חיפוש ועיון** — מחפשים טקסטים, ספרים, מחברים, פירושים, נושאים ודפי מקורות. מתוך פרופיל מחבר אפשר לעיין בספריו ולעקוב אחריו. בתוך הקורא אפשר לחפש בפרק או בספר.
+
+## הלימוד האישי שלכם
+
+- **הערות וסימונים** — בוחרים טקסט או מקור, מוסיפים הערה פרטית ובוחרים אחד מארבעה צבעי סימון. אפשר לכתוב הערות גם על פירושים.
+- **שמורים ואוספים** — שומרים מקורות וקטעי פירוש, מארגנים באוספים וחוזרים להיסטוריית הקריאה ולמחברים שבמעקב.
+- **כל ההערות במקום אחד** — חיפוש, סינון וקיבוץ לפי ספר, תאריך או אוסף, עם עריכה, מחיקה וייצוא כטקסט.
+- **התקדמות** — מעקב אחר פרקים שהושלמו, פעילות שבועית ורצף לימוד, לצד תוכנית תנ״ך שנתית.
+- **מראה אישי** — מצב בהיר, כהה או לפי המכשיר; גודל טקסט לבחירה ועברית מנוקדת עם טעמי המקרא. הממשק זמין בעברית ובאנגלית.
+
+## פרטיות ושימוש ללא חיבור
+
+הסימניות, ההערות, הסימונים, האוספים, המחברים שבמעקב, ההיסטוריה, ההתקדמות וההעדפות נשמרים **במכשיר בלבד**. בדפדפן הם נשמרים באותו דפדפן. אין חשבון משתמש ואין סנכרון בין מכשירים.
+
+פרקים שהורדתם, קטעים ששמרתם, הערות והתקדמות זמינים גם ללא חיבור. חיפוש בספריא, עיון בנושאים וטעינת טקסטים או פירושים חדשים דורשים חיבור לאינטרנט.
+
+אפשר להעתיק טקסט נבחר או לשתף אותו באמצעות תפריט השיתוף של המכשיר. אין שיתוף חברותא או סנכרון של הערות אישיות.
+
+---
+
+לקוח עצמאי לספרייה הציבורית של **[Sefaria / ספריא](https://www.sefaria.org/)**, ולא אפליקציה רשמית מטעם ספריא. הטקסטים והפירושים נטענים מספריא; תנאי השימוש והרישיונות של המקורות חלים על התוכן.
