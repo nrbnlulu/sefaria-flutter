@@ -456,6 +456,33 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	/// he: 'פתוח'
 	String get currentCommentator => 'פתוח';
 
+	/// he: 'עוקב אחרי הגלילה'
+	String get followingScroll => 'עוקב אחרי הגלילה';
+
+	/// he: 'נעול לפסוק'
+	String get lockedToVerse => 'נעול לפסוק';
+
+	/// he: 'קו הקריאה'
+	String get readingLine => 'קו הקריאה';
+
+	/// he: '$author על $source'
+	String commentatorOn({required Object author, required Object source}) => '${author} על ${source}';
+
+	/// he: 'ל$author אין פירוש על פסוק $verse.'
+	String noCommentOnVerse({required Object author, required Object verse}) => 'ל${author} אין פירוש על פסוק ${verse}.';
+
+	/// he: 'הפירוש הבא שלו: פסוק $verse'
+	String nextCommentOnVerse({required Object verse}) => 'הפירוש הבא שלו: פסוק ${verse}';
+
+	/// he: 'אין פירוש נוסף שלו בפרק זה.'
+	String get noLaterComment => 'אין פירוש נוסף שלו בפרק זה.';
+
+	/// he: 'אתם בפסוק $verse — הצג אותו'
+	String showCurrentVerse({required Object verse}) => 'אתם בפסוק ${verse} — הצג אותו';
+
+	/// he: 'בודק היכן נמצא הפירוש הבא…'
+	String get checkingCommentary => 'בודק היכן נמצא הפירוש הבא…';
+
 	/// he: 'המאות ה־11–15'
 	String get rishonimSpan => 'המאות ה־11–15';
 
@@ -747,6 +774,15 @@ extension on Translations {
 			'commentatorPosition' => ({required Object position, required Object total}) => '${position} מתוך ${total}',
 			'commentatorsOn' => ({required Object count}) => '${count} מפרשים על',
 			'currentCommentator' => 'פתוח',
+			'followingScroll' => 'עוקב אחרי הגלילה',
+			'lockedToVerse' => 'נעול לפסוק',
+			'readingLine' => 'קו הקריאה',
+			'commentatorOn' => ({required Object author, required Object source}) => '${author} על ${source}',
+			'noCommentOnVerse' => ({required Object author, required Object verse}) => 'ל${author} אין פירוש על פסוק ${verse}.',
+			'nextCommentOnVerse' => ({required Object verse}) => 'הפירוש הבא שלו: פסוק ${verse}',
+			'noLaterComment' => 'אין פירוש נוסף שלו בפרק זה.',
+			'showCurrentVerse' => ({required Object verse}) => 'אתם בפסוק ${verse} — הצג אותו',
+			'checkingCommentary' => 'בודק היכן נמצא הפירוש הבא…',
 			'rishonimSpan' => 'המאות ה־11–15',
 			'acharonimSpan' => 'המאות ה־16–18',
 			'modernSpan' => 'המאות ה־19–20',

@@ -1,4 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#dc2626"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="26" font-weight="600" fill="#ffffff">SF</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" rx="208" fill="#1f3a5f"/>
+  <!-- An open library: layered pages and a gold reading ribbon. -->
+  <g fill="none" stroke="#fffdf8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M512 734C440 670 348 652 242 668V356C348 340 440 358 512 422C584 358 676 340 782 356V668C676 652 584 670 512 734Z" stroke-width="32"/>
+    <path d="M512 422V734M296 300C382 302 454 328 512 378C570 328 642 302 728 300M304 430C365 430 415 444 456 470M304 506C365 506 415 520 456 546M304 582C365 582 415 596 456 622" stroke-width="24"/>
+  </g>
+  <path d="M620 382V556L662 526L704 544V368C674 369 646 374 620 382Z" fill="#d2ab67"/>
 </svg>

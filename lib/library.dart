@@ -292,6 +292,10 @@ Map<String, List<String>> commentaryGroups(List<Commentary> items) {
 
 List<Commentary> parseCommentaries(Uint8List bytes) {
   final links = jsonDecode(utf8.decode(bytes)) as List;
+  return _parseCommentaryLinks(links);
+}
+
+List<Commentary> _parseCommentaryLinks(List links) {
   String plain(dynamic value) {
     if (value is List) {
       return value.map(plain).where((s) => s.isNotEmpty).join('\n');
@@ -332,6 +336,54 @@ List<Commentary> parseCommentaries(Uint8List bytes) {
         ),
   ];
 }
+
+/// Chapter-wide availability, without downloading every commentary's text.
+/// The live panel still loads text for the focused segment independently.
+class SectionCommentaries {
+  const SectionCommentaries(this.authors, this.verses);
+  final List<Commentary> authors;
+  final Map<String, Set<int>> verses;
+
+  int? next(String author, int index) {
+    final later = verses[author]?.where((i) => i > index).toList() ?? [];
+    later.sort();
+    return later.firstOrNull;
+  }
+}
+
+SectionCommentaries parseSectionCommentaries(Uint8List bytes, String section) {
+  final links = (jsonDecode(utf8.decode(bytes)) as List)
+      .whereType<Map>()
+      .where((l) => l['type'] == 'commentary' || l['category'] == 'Commentary')
+      .toList();
+  final items = _parseCommentaryLinks(links);
+  final verses = <String, Set<int>>{};
+  final prefix = '$section:';
+  for (var i = 0; i < links.length; i++) {
+    final link = links[i];
+    final anchors =
+        link['anchorRefExpanded'] as List? ??
+        [if (link['anchorRef'] != null) link['anchorRef']];
+    for (final anchor in anchors.whereType<String>()) {
+      final separator = anchor.startsWith(prefix) ? prefix : '$section ';
+      if (!anchor.startsWith(separator)) continue;
+      final verse = int.tryParse(anchor.substring(separator.length));
+      if (verse != null && verse > 0) {
+        (verses[items[i].author] ??= {}).add(verse - 1);
+      }
+    }
+  }
+  return SectionCommentaries(commentatorList(items), verses);
+}
+
+final sectionCommentaries = FutureProvider.autoDispose
+    .family<SectionCommentaries, String>((ref, section) async {
+      final bytes = await _get(
+        ref.watch(_client),
+        Uri.https('www.sefaria.org', '/api/links/$section', {'with_text': '0'}),
+      );
+      return compute((data) => parseSectionCommentaries(data, section), bytes);
+    });
 
 final commentaries = FutureProvider.autoDispose
     .family<List<Commentary>, String>((ref, source) async {

@@ -56,6 +56,9 @@ class _CommentaryReading extends HookConsumerWidget {
     required this.lang,
     required this.selected,
     required this.select,
+    this.available = const [],
+    this.status,
+    this.onAlongside,
   });
   final List<Commentary> items;
   final Passage p;
@@ -63,10 +66,13 @@ class _CommentaryReading extends HookConsumerWidget {
   final Language lang;
   final String? selected;
   final ValueChanged<String> select;
+  final List<Commentary> available;
+  final Widget? status;
+  final VoidCallback? onAlongside;
 
   @override
   Widget build(BuildContext c, WidgetRef ref) {
-    final authors = commentatorList(items);
+    final authors = commentatorList([...available, ...items]);
     final selectedIndex = authors.indexWhere((item) => item.author == selected);
     final currentIndex = selectedIndex < 0 ? 0 : selectedIndex;
     final current = authors[currentIndex];
@@ -74,7 +80,6 @@ class _CommentaryReading extends HookConsumerWidget {
         .where((item) => item.author == current.author)
         .toList();
     final t = c.t;
-    final pins = ref.watch(pinnedCommentators);
     const actionStyle = ButtonStyle(
       padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
     );
@@ -82,7 +87,7 @@ class _CommentaryReading extends HookConsumerWidget {
       final author = await sheet<String>(
         c,
         _CommentatorPicker(
-          items: items,
+          items: [...available, ...items],
           active: current.author,
           label: he(c)
               ? '${p.heReference}:${number(c, index + 1)}'
@@ -134,8 +139,13 @@ class _CommentaryReading extends HookConsumerWidget {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    _commentatorName(c, current),
-                                    maxLines: 1,
+                                    t.commentatorOn(
+                                      author: _commentatorName(c, current),
+                                      source: he(c)
+                                          ? '${p.heReference.split(' ').last}:${number(c, index + 1)}'
+                                          : p.segmentRef(index),
+                                    ),
+                                    maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: serif.copyWith(fontSize: 21),
                                   ),
@@ -181,91 +191,76 @@ class _CommentaryReading extends HookConsumerWidget {
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Row(
-            children: [
-              if (authors.any((item) => pins.contains(item.author))) ...[
-                Text(t.mineShort, style: const TextStyle(fontSize: 12)),
-                const SizedBox(width: 6),
-              ],
-              Expanded(
-                child: _CommentatorPins(
-                  authors: authors,
-                  active: current.author,
-                  select: select,
-                ),
-              ),
-              TextButton(onPressed: pick, child: Text(t.moreAuthors)),
-            ],
-          ),
-        ),
+        const SizedBox(height: 8),
         const Divider(height: 1),
         Expanded(
-          child: ListView.builder(
-            key: ValueKey('commentary-text-${current.author}'),
-            padding: inset,
-            itemCount: chosen.length,
-            itemBuilder: (_, i) {
-              final item = chosen[i];
-              final text = _commentText(item, lang);
-              final noteEnglish = lang == Language.english
-                  ? item.english.isNotEmpty
-                  : item.hebrew.isEmpty;
-              final noteText = noteEnglish ? item.english : item.hebrew;
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    he(c) ? item.heTitle : item.title,
-                    style: TextStyle(color: tone(c, amber), fontSize: 12),
-                  ),
-                  SelectableText(
-                    text.isEmpty ? t.missing : text,
-                    style: sourceStyle(text)
-                        .copyWith(height: 1.7, fontSize: 20),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
+          child:
+              status ??
+              ListView.builder(
+                key: ValueKey('commentary-text-${current.author}-$index'),
+                padding: inset,
+                itemCount: chosen.length,
+                itemBuilder: (_, i) {
+                  final item = chosen[i];
+                  final text = _commentText(item, lang);
+                  final noteEnglish = lang == Language.english
+                      ? item.english.isNotEmpty
+                      : item.hebrew.isEmpty;
+                  final noteText = noteEnglish ? item.english : item.hebrew;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      FilledButton(
-                        style: actionStyle,
-                        onPressed: () => Navigator.pop(c, item),
-                        child: Text(t.alongside),
+                      Text(
+                        he(c) ? item.heTitle : item.title,
+                        style: TextStyle(color: tone(c, amber), fontSize: 12),
                       ),
-                      OutlinedButton(
-                        style: actionStyle,
-                        key: ValueKey('commentary-note-${item.title}'),
-                        onPressed: noteText.isEmpty
-                            ? null
-                            : () => editAnnotation(
-                                c,
-                                ref,
-                                p,
-                                index,
-                                text: noteText,
-                                start: 0,
-                                end: noteText.length,
-                                english: noteEnglish,
-                                commentary: item,
-                              ),
-                        child: Text(t.selectionNote),
+                      SelectableText(
+                        text.isEmpty ? t.missing : text,
+                        style: sourceStyle(text)
+                            .copyWith(height: 1.7, fontSize: 20),
                       ),
-                      OutlinedButton(
-                        style: actionStyle,
-                        onPressed: () =>
-                            editMark(c, ref, p, index, comment: item),
-                        child: Text(t.save),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          FilledButton(
+                            style: actionStyle,
+                            onPressed:
+                                onAlongside ?? () => Navigator.pop(c, item),
+                            child: Text(t.alongside),
+                          ),
+                          OutlinedButton(
+                            style: actionStyle,
+                            key: ValueKey('commentary-note-${item.title}'),
+                            onPressed: noteText.isEmpty
+                                ? null
+                                : () => editAnnotation(
+                                    c,
+                                    ref,
+                                    p,
+                                    index,
+                                    text: noteText,
+                                    start: 0,
+                                    end: noteText.length,
+                                    english: noteEnglish,
+                                    commentary: item,
+                                  ),
+                            child: Text(t.selectionNote),
+                          ),
+                          OutlinedButton(
+                            style: actionStyle,
+                            onPressed: () =>
+                                editMark(c, ref, p, index, comment: item),
+                            child: Text(t.save),
+                          ),
+                        ],
                       ),
+                      const Divider(height: 28),
                     ],
-                  ),
-                  const Divider(height: 28),
-                ],
-              );
-            },
-          ),
+                  );
+                },
+              ),
         ),
       ],
     );

@@ -198,6 +198,29 @@ class ReaderPage extends HookConsumerWidget {
 }
 
 typedef _Match = ({int index, bool english, int start, int end});
+
+/// Pick the segment crossing the reading line, not merely the first visible
+/// segment. Ignore the end-of-chapter controls and handle gaps between items.
+int? readingLineIndex(
+  Iterable<ItemPosition> positions,
+  int count,
+  double line,
+) {
+  final visible =
+      positions
+          .where(
+            (p) =>
+                p.index < count &&
+                p.itemTrailingEdge > 0 &&
+                p.itemLeadingEdge < 1,
+          )
+          .toList()
+        ..sort((a, b) => a.itemLeadingEdge.compareTo(b.itemLeadingEdge));
+  if (visible.isEmpty) return null;
+  final crossed = visible.where((p) => p.itemLeadingEdge <= line);
+  return (crossed.isEmpty ? visible.first : crossed.last).index;
+}
+
 List<_Match> _matches(String text, String term, int index, bool english) {
   final skip = RegExp('[\u0591-\u05bd\u05bf-\u05c7]');
   final offsets = <int>[];
@@ -260,7 +283,10 @@ class _Reading extends HookConsumerWidget {
     final include = useState(false);
     final cursor = useState(0);
     final page = useState(0);
-    final alongside = useState<Commentary?>(null);
+    final connections = useState(false);
+    final locked = useState<int?>(null);
+    final balanced = useState(false);
+    final readingLine = useRef(0.0);
     final selection =
         useState<
           ({
@@ -291,7 +317,9 @@ class _Reading extends HookConsumerWidget {
       [find, scope.value, q, include.value, p],
     );
     void scroll(int i) {
-      if (controller.isAttached) controller.jumpTo(index: i);
+      if (controller.isAttached) {
+        controller.jumpTo(index: i, alignment: readingLine.value);
+      }
     }
 
     useEffect(() {
@@ -305,10 +333,11 @@ class _Reading extends HookConsumerWidget {
       return null;
     }, [matches, q, scope.value]);
     useEffect(() {
-      if (db == null || !journalState.hasValue || n == 0) return null;
+      if (n == 0) return null;
       Timer? timer;
       final storage = db;
       void persist() {
+        if (storage == null || !journalState.hasValue) return;
         recordVisit(storage, p, current.value).catchError((Object error) {
           if (c.mounted) {
             ScaffoldMessenger.of(c)
@@ -324,13 +353,15 @@ class _Reading extends HookConsumerWidget {
                 .toList()
               ..sort((a, b) => a.index.compareTo(b.index));
         if (visible.isEmpty) return;
-        final i = visible.first.index.clamp(0, n - 1);
+        final i = readingLineIndex(visible, n, readingLine.value);
+        if (i == null) return;
         if (current.value != i) {
           current.value = i;
           timer?.cancel();
           timer = Timer(const Duration(milliseconds: 400), persist);
         }
         if (auto &&
+            db != null &&
             !already.value &&
             visible.any((v) => v.index == n && v.itemLeadingEdge < 1)) {
           already.value = true;
@@ -357,15 +388,14 @@ class _Reading extends HookConsumerWidget {
       scroll(matches[cursor.value].index);
     }
 
-    Future<void> commentary(int i) async {
-      final result = await sheet<Commentary>(
-        c,
-        _Connections(p: p, index: i, lang: lang),
-      );
-      if (result != null && c.mounted) {
-        current.value = i;
-        alongside.value = result;
-      }
+    void commentary(int i) {
+      current.value = i;
+      if (connections.value) return;
+      connections.value = true;
+      locked.value = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (c.mounted) scroll(i);
+      });
     }
 
     final selected = matches.isEmpty
@@ -381,340 +411,380 @@ class _Reading extends HookConsumerWidget {
     final bookFraction = p.chapterCount > 0
         ? ((chapter ?? readCount) / p.chapterCount).clamp(0, 1).toDouble()
         : 0.0;
-    Widget article() => ScrollablePositionedList.builder(
-      itemScrollController: controller,
-      itemPositionsListener: positions,
-      initialScrollIndex: current.value,
-      padding: inset,
-      itemCount: n + 1,
-      itemBuilder: (_, i) {
-        if (i == n) {
-          return Column(
-            children: [
-              if (n == 0 ||
-                  lang == Language.hebrew && p.hebrew.every((s) => s.isEmpty) ||
-                  lang == Language.english && p.english.every((s) => s.isEmpty))
-                empty(t.missing),
-              Text(
-                [
-                  t.source,
-                  he(c) ? p.heVersions : p.versions,
-                ].where((s) => s.isNotEmpty).join(' · '),
-              ),
-              Wrap(
+    Widget article() => Stack(
+      children: [
+        ScrollablePositionedList.builder(
+          key: const ValueKey('reader-scroll'),
+          itemScrollController: controller,
+          itemPositionsListener: positions,
+          initialScrollIndex: current.value,
+          padding: inset,
+          itemCount: n + 1,
+          itemBuilder: (_, i) {
+            if (i == n) {
+              return Column(
                 children: [
-                  if (p.previous != null)
-                    TextButton(
-                      onPressed: () => go(p.previous!),
-                      child: Text(t.previous),
-                    ),
-                  if (n > 0)
-                    TextButton.icon(
-                      onPressed: () =>
-                          writeLocal(c, ref, (d) => finishSection(d, p)),
-                      icon: const Icon(Icons.done),
-                      label: Text(t.markRead),
-                    ),
-                  if (p.next != null)
-                    TextButton(
-                      onPressed: () => go(p.next!),
-                      child: Text(t.next),
-                    ),
+                  if (n == 0 ||
+                      lang == Language.hebrew &&
+                          p.hebrew.every((s) => s.isEmpty) ||
+                      lang == Language.english &&
+                          p.english.every((s) => s.isEmpty))
+                    empty(t.missing),
+                  Text(
+                    [
+                      t.source,
+                      he(c) ? p.heVersions : p.versions,
+                    ].where((s) => s.isNotEmpty).join(' · '),
+                  ),
+                  Wrap(
+                    children: [
+                      if (p.previous != null)
+                        TextButton(
+                          onPressed: () => go(p.previous!),
+                          child: Text(t.previous),
+                        ),
+                      if (n > 0)
+                        TextButton.icon(
+                          onPressed: () =>
+                              writeLocal(c, ref, (d) => finishSection(d, p)),
+                          icon: const Icon(Icons.done),
+                          label: Text(t.markRead),
+                        ),
+                      if (p.next != null)
+                        TextButton(
+                          onPressed: () => go(p.next!),
+                          child: Text(t.next),
+                        ),
+                    ],
+                  ),
                 ],
-              ),
-            ],
-          );
-        }
-        Widget passageText(String s, bool en) {
-          final spans = <InlineSpan>[];
-          final highlights = byKind(records, 'annotation')
-              .where(
-                (r) =>
-                    r['ref'] == p.reference &&
-                    r['index'] == i &&
-                    (r['english'] == true) == en &&
-                    r['start'] is int &&
-                    r['end'] is int &&
-                    (r['start'] as int) >= 0 &&
-                    (r['end'] as int) <= s.length &&
-                    (r['end'] as int) > (r['start'] as int) &&
-                    s.substring(r['start'] as int, r['end'] as int) ==
-                        r['excerpt'],
-              )
-              .toList();
-          final found = matches
-              .where((m) => m.index == i && m.english == en)
-              .toList();
-          final boundaries = <int>{
-            0,
-            s.length,
-            for (final r in highlights) ...[r['start'] as int, r['end'] as int],
-            for (final m in found) ...[m.start, m.end],
-          }.toList()..sort();
-          for (var b = 0; b < boundaries.length - 1; b++) {
-            final start = boundaries[b], end = boundaries[b + 1];
-            final mark = highlights
-                .where(
-                  (r) =>
-                      (r['start'] as int) <= start && (r['end'] as int) >= end,
-                )
-                .firstOrNull;
-            final match = found
-                .where((m) => m.start <= start && m.end >= end)
-                .firstOrNull;
-            spans.add(
-              TextSpan(
-                text: s.substring(start, end),
+              );
+            }
+            Widget passageText(String s, bool en) {
+              final spans = <InlineSpan>[];
+              final highlights = byKind(records, 'annotation')
+                  .where(
+                    (r) =>
+                        r['ref'] == p.reference &&
+                        r['index'] == i &&
+                        (r['english'] == true) == en &&
+                        r['start'] is int &&
+                        r['end'] is int &&
+                        (r['start'] as int) >= 0 &&
+                        (r['end'] as int) <= s.length &&
+                        (r['end'] as int) > (r['start'] as int) &&
+                        s.substring(r['start'] as int, r['end'] as int) ==
+                            r['excerpt'],
+                  )
+                  .toList();
+              final found = matches
+                  .where((m) => m.index == i && m.english == en)
+                  .toList();
+              final boundaries = <int>{
+                0,
+                s.length,
+                for (final r in highlights) ...[
+                  r['start'] as int,
+                  r['end'] as int,
+                ],
+                for (final m in found) ...[m.start, m.end],
+              }.toList()..sort();
+              for (var b = 0; b < boundaries.length - 1; b++) {
+                final start = boundaries[b], end = boundaries[b + 1];
+                final mark = highlights
+                    .where(
+                      (r) =>
+                          (r['start'] as int) <= start &&
+                          (r['end'] as int) >= end,
+                    )
+                    .firstOrNull;
+                final match = found
+                    .where((m) => m.start <= start && m.end >= end)
+                    .firstOrNull;
+                spans.add(
+                  TextSpan(
+                    text: s.substring(start, end),
+                    style: TextStyle(
+                      backgroundColor: match != null
+                          ? (match == selected
+                                ? const Color(0xffe6ad40)
+                                : const Color(0xfff5e1a3))
+                          : mark == null
+                          ? null
+                          : tone(c, _noteTints[_noteColor(mark)]),
+                      color: match != null
+                          ? ink
+                          : mark != null
+                          ? tone(c, ink)
+                          : null,
+                    ),
+                  ),
+                );
+              }
+              return SelectableText.rich(
+                TextSpan(children: spans),
+                key: ValueKey('verse-$i-$en-${selectionEpoch.value}'),
+                textDirection: en ? TextDirection.ltr : TextDirection.rtl,
                 style: TextStyle(
-                  backgroundColor: match != null
-                      ? (match == selected
-                            ? const Color(0xffe6ad40)
-                            : const Color(0xfff5e1a3))
-                      : mark == null
-                      ? null
-                      : tone(c, _noteTints[_noteColor(mark)]),
-                  color: match != null
-                      ? ink
-                      : mark != null
-                      ? tone(c, ink)
-                      : null,
+                  fontFamily: en ? 'Source Serif' : hebrewFont(s),
+                  fontSize: en ? font * .82 : font,
+                  height: 1.55,
                 ),
-              ),
-            );
-          }
-          return SelectableText.rich(
-            TextSpan(children: spans),
-            key: ValueKey('verse-$i-$en-${selectionEpoch.value}'),
-            textDirection: en ? TextDirection.ltr : TextDirection.rtl,
-            style: TextStyle(
-              fontFamily: en ? 'Source Serif' : hebrewFont(s),
-              fontSize: en ? font * .82 : font,
-              height: 1.55,
-            ),
-            onTap: () => commentary(i),
-            onSelectionChanged: (range, cause) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (!c.mounted) return;
-                if (!range.isValid || range.isCollapsed) {
-                  if (selection.value?.index == i &&
-                      selection.value?.english == en) {
+                onTap: () => commentary(i),
+                onSelectionChanged: (range, cause) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!c.mounted) return;
+                    if (!range.isValid || range.isCollapsed) {
+                      if (selection.value?.index == i &&
+                          selection.value?.english == en) {
+                        selection.value = null;
+                      }
+                      return;
+                    }
+                    selection.value = (
+                      text: range.textInside(s),
+                      source: he(c)
+                          ? '${p.heReference}:${number(c, i + 1)}'
+                          : p.segmentRef(i),
+                      index: i,
+                      start: range.start,
+                      end: range.end,
+                      english: en,
+                      clear: () {
+                        selection.value = null;
+                        selectionEpoch.value++;
+                      },
+                    );
+                  });
+                },
+                contextMenuBuilder: (ctx, editable) {
+                  final range = editable.textEditingValue.selection;
+                  if (!range.isValid || range.isCollapsed) {
+                    return const SizedBox.shrink();
+                  }
+                  final text = range.textInside(s);
+                  void clear() {
+                    editable.hideToolbar();
+                    editable.userUpdateTextEditingValue(
+                      editable.textEditingValue.copyWith(
+                        selection: TextSelection.collapsed(offset: range.end),
+                      ),
+                      SelectionChangedCause.toolbar,
+                    );
                     selection.value = null;
                   }
-                  return;
-                }
-                selection.value = (
-                  text: range.textInside(s),
-                  source: he(c)
-                      ? '${p.heReference}:${number(c, i + 1)}'
-                      : p.segmentRef(i),
-                  index: i,
-                  start: range.start,
-                  end: range.end,
-                  english: en,
-                  clear: () {
-                    selection.value = null;
-                    selectionEpoch.value++;
-                  },
-                );
-              });
-            },
-            contextMenuBuilder: (ctx, editable) {
-              final range = editable.textEditingValue.selection;
-              if (!range.isValid || range.isCollapsed) {
-                return const SizedBox.shrink();
-              }
-              final text = range.textInside(s);
-              void clear() {
-                editable.hideToolbar();
-                editable.userUpdateTextEditingValue(
-                  editable.textEditingValue.copyWith(
-                    selection: TextSelection.collapsed(offset: range.end),
-                  ),
-                  SelectionChangedCause.toolbar,
-                );
-                selection.value = null;
-              }
 
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (c.mounted && selection.value?.text != text) {
-                  selection.value = (
-                    text: text,
-                    index: i,
-                    start: range.start,
-                    end: range.end,
-                    english: en,
-                    source: he(c)
-                        ? '${p.heReference}:${number(c, i + 1)}'
-                        : p.segmentRef(i),
-                    clear: clear,
-                  );
-                }
-              });
-              return Theme(
-                data: Theme.of(ctx).copyWith(
-                  colorScheme: Theme.of(ctx).colorScheme.copyWith(
-                    surface: actionColor(ctx),
-                    onSurface: Colors.white,
-                  ),
-                ),
-                child: AdaptiveTextSelectionToolbar.buttonItems(
-                  anchors: editable.contextMenuAnchors,
-                  buttonItems: [
-                    ContextMenuButtonItem(
-                      label: t.selectionNote,
-                      onPressed: () {
-                        clear();
-                        editAnnotation(
-                          c,
-                          ref,
-                          p,
-                          i,
-                          text: text,
-                          start: range.start,
-                          end: range.end,
-                          english: en,
-                        );
-                      },
-                    ),
-                    ContextMenuButtonItem(
-                      label: t.highlight,
-                      onPressed: () {
-                        clear();
-                        writeLocal(
-                          c,
-                          ref,
-                          (db) => saveAnnotation(
-                            db,
-                            p,
-                            i,
-                            text: text,
-                            note: '',
-                            color: 0,
-                            group: '',
-                            start: range.start,
-                            end: range.end,
-                            english: en,
-                          ),
-                        );
-                      },
-                    ),
-                    ContextMenuButtonItem(
-                      label: t.commentaries,
-                      onPressed: () {
-                        clear();
-                        commentary(i);
-                      },
-                    ),
-                    ContextMenuButtonItem(
-                      label: t.copyText,
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: text));
-                        clear();
-                      },
-                    ),
-                    ContextMenuButtonItem(
-                      label: t.shareText,
-                      onPressed: () async {
-                        final box = ctx.findRenderObject() as RenderBox?;
-                        final origin = box == null
-                            ? null
-                            : box.localToGlobal(Offset.zero) & box.size;
-                        clear();
-                        try {
-                          await SharePlus.instance.share(
-                            ShareParams(
-                              text:
-                                  '$text\n${p.segmentRef(i)}\nhttps://www.sefaria.org/${Uri.encodeComponent(p.segmentRef(i).replaceAll(' ', '_'))}',
-                              sharePositionOrigin: origin,
-                            ),
-                          );
-                        } catch (_) {
-                          if (c.mounted) {
-                            ScaffoldMessenger.of(c).showSnackBar(
-                              SnackBar(content: Text(t.saveError)),
-                            );
-                          }
-                        }
-                      },
-                    ),
-                  ],
-                ),
-              );
-            },
-          );
-        }
-
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      number(c, i + 1),
-                      style: TextStyle(
-                        color: tone(c, amber),
-                        fontWeight: FontWeight.bold,
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (c.mounted && selection.value?.text != text) {
+                      selection.value = (
+                        text: text,
+                        index: i,
+                        start: range.start,
+                        end: range.end,
+                        english: en,
+                        source: he(c)
+                            ? '${p.heReference}:${number(c, i + 1)}'
+                            : p.segmentRef(i),
+                        clear: clear,
+                      );
+                    }
+                  });
+                  return Theme(
+                    data: Theme.of(ctx).copyWith(
+                      colorScheme: Theme.of(ctx).colorScheme.copyWith(
+                        surface: actionColor(ctx),
+                        onSurface: Colors.white,
                       ),
                     ),
-                  ),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    tooltip: t.newNote,
-                    onPressed: () {
-                      final en =
-                          lang == Language.english ||
-                          (i >= p.hebrew.length || p.hebrew[i].isEmpty);
-                      final text = en
-                          ? (i < p.english.length ? p.english[i] : '')
-                          : p.hebrew[i];
-                      if (text.isNotEmpty) {
-                        editAnnotation(
-                          c,
-                          ref,
-                          p,
-                          i,
-                          text: text,
-                          start: 0,
-                          end: text.length,
-                          english: en,
-                        );
-                      }
-                    },
-                    icon: Icon(
-                      byKind(records, 'annotation').any(
-                            (r) => r['ref'] == p.reference && r['index'] == i,
-                          )
-                          ? Icons.mode_comment
-                          : Icons.mode_comment_outlined,
-                      size: 18,
+                    child: AdaptiveTextSelectionToolbar.buttonItems(
+                      anchors: editable.contextMenuAnchors,
+                      buttonItems: [
+                        ContextMenuButtonItem(
+                          label: t.selectionNote,
+                          onPressed: () {
+                            clear();
+                            editAnnotation(
+                              c,
+                              ref,
+                              p,
+                              i,
+                              text: text,
+                              start: range.start,
+                              end: range.end,
+                              english: en,
+                            );
+                          },
+                        ),
+                        ContextMenuButtonItem(
+                          label: t.highlight,
+                          onPressed: () {
+                            clear();
+                            writeLocal(
+                              c,
+                              ref,
+                              (db) => saveAnnotation(
+                                db,
+                                p,
+                                i,
+                                text: text,
+                                note: '',
+                                color: 0,
+                                group: '',
+                                start: range.start,
+                                end: range.end,
+                                english: en,
+                              ),
+                            );
+                          },
+                        ),
+                        ContextMenuButtonItem(
+                          label: t.commentaries,
+                          onPressed: () {
+                            clear();
+                            commentary(i);
+                          },
+                        ),
+                        ContextMenuButtonItem(
+                          label: t.copyText,
+                          onPressed: () {
+                            Clipboard.setData(ClipboardData(text: text));
+                            clear();
+                          },
+                        ),
+                        ContextMenuButtonItem(
+                          label: t.shareText,
+                          onPressed: () async {
+                            final box = ctx.findRenderObject() as RenderBox?;
+                            final origin = box == null
+                                ? null
+                                : box.localToGlobal(Offset.zero) & box.size;
+                            clear();
+                            try {
+                              await SharePlus.instance.share(
+                                ShareParams(
+                                  text:
+                                      '$text\n${p.segmentRef(i)}\nhttps://www.sefaria.org/${Uri.encodeComponent(p.segmentRef(i).replaceAll(' ', '_'))}',
+                                  sharePositionOrigin: origin,
+                                ),
+                              );
+                            } catch (_) {
+                              if (c.mounted) {
+                                ScaffoldMessenger.of(c).showSnackBar(
+                                  SnackBar(content: Text(t.saveError)),
+                                );
+                              }
+                            }
+                          },
+                        ),
+                      ],
                     ),
+                  );
+                },
+              );
+            }
+
+            return Container(
+              key: ValueKey('passage-$i'),
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: !connections.value
+                    ? null
+                    : locked.value == i
+                    ? tone(c, const Color(0xfff1ebdd))
+                    : current.value == i
+                    ? tone(c, const Color(0xffe3e8ee))
+                    : null,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          number(c, i + 1),
+                          style: TextStyle(
+                            color: tone(c, amber),
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: t.newNote,
+                        onPressed: () {
+                          final en =
+                              lang == Language.english ||
+                              (i >= p.hebrew.length || p.hebrew[i].isEmpty);
+                          final text = en
+                              ? (i < p.english.length ? p.english[i] : '')
+                              : p.hebrew[i];
+                          if (text.isNotEmpty) {
+                            editAnnotation(
+                              c,
+                              ref,
+                              p,
+                              i,
+                              text: text,
+                              start: 0,
+                              end: text.length,
+                              english: en,
+                            );
+                          }
+                        },
+                        icon: Icon(
+                          byKind(records, 'annotation').any(
+                                (r) =>
+                                    r['ref'] == p.reference && r['index'] == i,
+                              )
+                              ? Icons.mode_comment
+                              : Icons.mode_comment_outlined,
+                          size: 18,
+                        ),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: t.bookmarkSource,
+                        onPressed: () => editMark(c, ref, p, i),
+                        icon: const Icon(Icons.bookmark_add_outlined, size: 18),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: t.commentaries,
+                        onPressed: () => commentary(i),
+                        icon: const Icon(Icons.forum_outlined, size: 18),
+                      ),
+                    ],
                   ),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    tooltip: t.bookmarkSource,
-                    onPressed: () => editMark(c, ref, p, i),
-                    icon: const Icon(Icons.bookmark_add_outlined, size: 18),
-                  ),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    tooltip: t.commentaries,
-                    onPressed: () => commentary(i),
-                    icon: const Icon(Icons.forum_outlined, size: 18),
-                  ),
+                  if ((lang != Language.english || find) && i < p.hebrew.length)
+                    passageText(p.hebrew[i], false),
+                  if ((lang != Language.hebrew || find && include.value) &&
+                      i < p.english.length)
+                    passageText(p.english[i], true),
                 ],
               ),
-              if ((lang != Language.english || find) && i < p.hebrew.length)
-                passageText(p.hebrew[i], false),
-              if ((lang != Language.hebrew || find && include.value) &&
-                  i < p.english.length)
-                passageText(p.english[i], true),
-            ],
+            );
+          },
+        ),
+        if (connections.value)
+          PositionedDirectional(
+            top: 56,
+            start: 0,
+            child: Tooltip(
+              message: t.readingLine,
+              child: Container(
+                key: const ValueKey('reading-line'),
+                width: 5,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: tone(c, amber),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ),
           ),
-        );
-      },
+      ],
     );
     return Column(
       children: [
@@ -797,38 +867,48 @@ class _Reading extends HookConsumerWidget {
                     ),
                   ],
                 )
-              : alongside.value == null
-              ? article()
               : LayoutBuilder(
                   builder: (_, bounds) {
-                    final item = alongside.value!;
-                    final side = Column(
+                    final horizontal = bounds.maxWidth > 600;
+                    final textFlex = balanced.value ? 1 : 2;
+                    final panelFlex = balanced.value ? 1 : 3;
+                    final textHeight = !connections.value || horizontal
+                        ? bounds.maxHeight
+                        : bounds.maxHeight * textFlex / (textFlex + panelFlex);
+                    readingLine.value = connections.value
+                        ? math.min(76.0, textHeight * .4) / textHeight
+                        : 0;
+                    return Flex(
+                      direction: horizontal ? Axis.horizontal : Axis.vertical,
                       children: [
-                        ListTile(
-                          title: Text(he(c) ? item.heTitle : item.title),
-                          trailing: IconButton(
-                            onPressed: () => alongside.value = null,
-                            icon: const Icon(Icons.close),
-                          ),
-                        ),
-                        Expanded(
-                          child: SingleChildScrollView(
-                            padding: inset,
-                            child: SelectableText(
-                              _commentText(item, lang),
-                              style: sourceStyle(_commentText(item, lang)),
+                        Expanded(flex: textFlex, child: article()),
+                        if (connections.value)
+                          Expanded(
+                            flex: panelFlex,
+                            child: Material(
+                              key: const ValueKey('live-connections'),
+                              color: tone(c, ivory),
+                              elevation: 4,
+                              borderRadius: BorderRadius.circular(24),
+                              clipBehavior: Clip.antiAlias,
+                              child: _Connections(
+                                p: p,
+                                index: locked.value ?? current.value,
+                                lang: lang,
+                                following: locked.value == null,
+                                toggleFollow: () => locked.value =
+                                    locked.value == null ? current.value : null,
+                                currentIndex: current.value,
+                                showCurrent: () => locked.value = current.value,
+                                close: () {
+                                  connections.value = false;
+                                  locked.value = null;
+                                },
+                                onAlongside: () =>
+                                    balanced.value = !balanced.value,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    );
-                    return Flex(
-                      direction: bounds.maxWidth > 600
-                          ? Axis.horizontal
-                          : Axis.vertical,
-                      children: [
-                        Expanded(child: article()),
-                        Expanded(child: side),
                       ],
                     );
                   },
@@ -989,10 +1069,19 @@ class _Connections extends HookConsumerWidget {
     required this.p,
     required this.index,
     required this.lang,
+    required this.following,
+    required this.toggleFollow,
+    required this.currentIndex,
+    required this.showCurrent,
+    required this.close,
+    required this.onAlongside,
   });
   final Passage p;
   final int index;
   final Language lang;
+  final bool following;
+  final int currentIndex;
+  final VoidCallback toggleFollow, showCurrent, close, onAlongside;
   @override
   Widget build(BuildContext c, WidgetRef ref) {
     final tab = useState(0);
@@ -1001,6 +1090,62 @@ class _Connections extends HookConsumerWidget {
     final source = p.segmentRef(index);
     final comments = commentaries(source);
     final rel = related(source);
+    final response = ref.watch(comments);
+    final sectionProvider = sectionCommentaries(p.reference);
+    final section = ref.watch(sectionProvider);
+    final items = response.value ?? const <Commentary>[];
+    // Keep an author available even when they have nothing on the next verse,
+    // or while a new segment request is loading.
+    final known = useRef(<String, Commentary>{});
+    for (final item in [...?section.value?.authors, ...items]) {
+      known.value[item.author] = item;
+    }
+    useEffect(() {
+      if (author.value == null && items.isNotEmpty) {
+        author.value = commentatorList(items).first.author;
+      }
+      return null;
+    }, [items]);
+    final available = commentatorList(known.value.values.toList());
+    final active = author.value ?? available.firstOrNull?.author;
+    final currentAuthor = available
+        .where((item) => item.author == active)
+        .firstOrNull;
+    final next = active == null ? null : section.value?.next(active, index);
+    Widget? status;
+    if (response.isLoading || response.hasError) {
+      status = asyncBody(
+        response,
+        (_) => const SizedBox.shrink(),
+        () => ref.invalidate(comments),
+      );
+    } else if (currentAuthor != null &&
+        !items.any((item) => item.author == active)) {
+      status = ListView(
+        padding: inset,
+        children: [
+          Text(
+            t.noCommentOnVerse(
+              author: _commentatorName(c, currentAuthor),
+              verse: number(c, index + 1),
+            ),
+            key: const ValueKey('no-commentary-on-verse'),
+          ),
+          const SizedBox(height: 8),
+          if (next != null)
+            Text(t.nextCommentOnVerse(verse: number(c, next + 1)))
+          else if (section.isLoading)
+            Text(t.checkingCommentary)
+          else if (section.hasError)
+            TextButton(
+              onPressed: () => ref.invalidate(sectionProvider),
+              child: Text(t.retry),
+            )
+          else
+            Text(t.noLaterComment),
+        ],
+      );
+    }
     return Column(
       children: [
         Padding(
@@ -1017,25 +1162,64 @@ class _Connections extends HookConsumerWidget {
               ),
               IconButton(
                 tooltip: t.close,
-                onPressed: () => Navigator.pop(c),
+                onPressed: close,
                 icon: const Icon(Icons.close),
               ),
             ],
           ),
         ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              Semantics(
+                identifier: 'commentary-follow-toggle',
+                child: OutlinedButton.icon(
+                  key: const ValueKey('commentary-follow-toggle'),
+                  onPressed: toggleFollow,
+                  icon: Icon(
+                    following ? Icons.link : Icons.lock_outline,
+                    size: 16,
+                  ),
+                  label: Text(
+                    following ? t.followingScroll : t.lockedToVerse,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              ),
+              if (!following && currentIndex != index)
+                Expanded(
+                  child: TextButton(
+                    key: const ValueKey('commentary-show-current'),
+                    onPressed: showCurrent,
+                    child: Text(
+                      t.showCurrentVerse(verse: number(c, currentIndex + 1)),
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
         Expanded(
           child: tab.value == 0
-              ? asyncBody(ref.watch(comments), (items) {
-                  if (items.isEmpty) return empty(t.noComments);
-                  return _CommentaryReading(
-                    items: items,
-                    p: p,
-                    index: index,
-                    lang: lang,
-                    selected: author.value,
-                    select: (name) => author.value = name,
-                  );
-                }, () => ref.invalidate(comments))
+              ? available.isEmpty
+                    ? asyncBody(
+                        response,
+                        (_) => empty(t.noComments),
+                        () => ref.invalidate(comments),
+                      )
+                    : _CommentaryReading(
+                        items: items,
+                        available: available,
+                        p: p,
+                        index: index,
+                        lang: lang,
+                        selected: author.value,
+                        select: (name) => author.value = name,
+                        status: status,
+                        onAlongside: onAlongside,
+                      )
               : asyncBody(ref.watch(rel), (data) {
                   if (tab.value == 3) {
                     final topics = (data['topics'] as List? ?? []);

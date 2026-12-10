@@ -11,6 +11,7 @@ import 'package:sefaria_reader/library.dart';
 import 'package:sefaria_reader/main.dart';
 import 'package:sefaria_reader/study_data.dart';
 import 'package:sembast/sembast_memory.dart';
+import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 void main() {
   List<Commentary> parse(List<Map<String, dynamic>> links) =>
@@ -99,6 +100,203 @@ void main() {
     expect(commentaryGroups([]), isEmpty);
   });
 
+  test('reading line uses crossing segment in either scroll direction', () {
+    const positions = [
+      ItemPosition(index: 0, itemLeadingEdge: -.3, itemTrailingEdge: .1),
+      ItemPosition(index: 1, itemLeadingEdge: .1, itemTrailingEdge: .5),
+      ItemPosition(index: 2, itemLeadingEdge: .5, itemTrailingEdge: 1.1),
+      ItemPosition(index: 3, itemLeadingEdge: 1.1, itemTrailingEdge: 1.4),
+    ];
+    expect(readingLineIndex(positions, 3, .25), 1);
+    expect(readingLineIndex(positions.reversed, 3, .25), 1);
+    expect(readingLineIndex(positions, 3, 0), 0);
+    expect(readingLineIndex(positions, 0, .25), isNull);
+  });
+
+  test(
+    'chapter availability respects expanded anchors and actual next verse',
+    () {
+      final index = parseSectionCommentaries(
+        Uint8List.fromList(
+          utf8.encode(
+            jsonEncode([
+              {
+                ...link('Ramban', dates: [1246, 1270]),
+                'anchorRefExpanded': [
+                  'Genesis 1:1',
+                  'Genesis 1:2',
+                  'Genesis 2:1',
+                ],
+              },
+              {...link('Ramban', segment: '2'), 'anchorRef': 'Genesis 1:5'},
+              {...link('Rashi'), 'anchorRef': 'Genesis 1:3'},
+              {'type': 'quotation', 'sourceRef': 'Other'},
+            ]),
+          ),
+        ),
+        'Genesis 1',
+      );
+      expect(index.verses['Ramban'], {0, 1, 4});
+      expect(index.next('Ramban', 2), 4);
+      expect(index.next('Ramban', 4), isNull);
+      expect(index.next('Missing', 0), isNull);
+      expect(index.authors.map((a) => a.author), ['Ramban', 'Rashi']);
+    },
+  );
+
+  testWidgets(
+    'live panel follows, retains author through gaps, locks and returns',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final db = await newDatabaseFactoryMemory().openDatabase(
+        'live-commentary',
+      );
+      final rashi = parse([
+        link('רש״י', dates: [1075, 1105]),
+      ]).single;
+      final ramban = parse([
+        link('רמב״ן', dates: [1246, 1270]),
+      ]).single;
+      final pending = Completer<List<Commentary>>();
+      final sources = [rashi, ramban];
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: ProviderScope(
+            overrides: [
+              database.overrideWith((_) => db),
+              catalog.overrideWith((_) async => []),
+              passage('Genesis 1').overrideWith(
+                (_) async => Passage(
+                  'Genesis 1',
+                  [],
+                  List.generate(
+                    8,
+                    (i) => 'פסוק ${i + 1} — טקסט ארוך לקריאה ולגלילה. ' * 2,
+                  ),
+                  '',
+                  null,
+                  null,
+                  'בראשית א׳',
+                  false,
+                  '',
+                ),
+              ),
+              sectionCommentaries('Genesis 1').overrideWith(
+                (_) async => SectionCommentaries(sources, {
+                  'רש״י': {0, 1, 2, 3, 4, 5, 6, 7},
+                  'רמב״ן': {0, 1, 4, 5},
+                }),
+              ),
+              for (var i = 0; i < 8; i++)
+                commentaries('Genesis 1:${i + 1}').overrideWith((_) async {
+                  if (i == 6) return pending.future;
+                  return [
+                    rashi,
+                    if ({0, 1, 4, 5}.contains(i)) ramban,
+                  ];
+                }),
+            ],
+            child: MaterialApp(
+              theme: appTheme(Brightness.light),
+              locale: const Locale('he'),
+              supportedLocales: AppLocaleUtils.supportedLocales,
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
+              home: const ReaderPage(reference: 'Genesis 1'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('verse-0-false-0')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('reading-line')), findsOneWidget);
+      expect(find.text('רש״י על א׳:א׳'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('next-commentator')));
+      await tester.pumpAndSettle();
+      expect(find.text('רמב״ן על א׳:א׳'), findsOneWidget);
+      final list = tester.widget<ScrollablePositionedList>(
+        find.byKey(const ValueKey('reader-scroll')),
+      );
+      list.itemScrollController!.jumpTo(index: 2);
+      await tester.pumpAndSettle();
+      expect(find.text('רמב״ן על א׳:ג׳'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('no-commentary-on-verse')),
+        findsOneWidget,
+      );
+      expect(find.text('הפירוש הבא שלו: פסוק ה׳'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('commentary-follow-toggle')));
+      await tester.pumpAndSettle();
+      expect(
+        (tester
+                    .widget<Container>(find.byKey(const ValueKey('passage-2')))
+                    .decoration
+                as BoxDecoration)
+            .color,
+        const Color(0xfff1ebdd),
+      );
+      list.itemScrollController!.jumpTo(index: 4);
+      await tester.pumpAndSettle();
+      expect(find.text(t.lockedToVerse), findsOneWidget);
+      expect(find.text('רמב״ן על א׳:ג׳'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('commentary-show-current')),
+        findsOneWidget,
+      );
+      // Both the locked verse and the current focus have distinct shading.
+      await tester.tap(find.byKey(const ValueKey('commentary-show-current')));
+      await tester.pumpAndSettle();
+      expect(find.text('רמב״ן על א׳:ה׳'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('commentary-follow-toggle')));
+      await tester.pumpAndSettle();
+      // A real upward drag changes focus and keeps the selected author.
+      await tester.drag(
+        find.byKey(const ValueKey('reader-scroll')),
+        const Offset(0, 150),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('רמב״ן על א׳:ה׳'), findsNothing);
+      expect(find.textContaining('רמב״ן על א׳:'), findsOneWidget);
+      // Tapping a visible passage changes focus without opening a modal.
+      await tester.tap(
+        find.byKey(const ValueKey('verse-3-false-0')).hitTestable(),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('רמב״ן על א׳:ד׳'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('previous-commentator')));
+      await tester.pumpAndSettle();
+      expect(find.text('רש״י על א׳:ד׳'), findsOneWidget);
+      // An older request finishing must never replace a newer focused passage.
+      list.itemScrollController!.jumpTo(index: 6);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('רש״י על א׳:ז׳'), findsOneWidget);
+      list.itemScrollController!.jumpTo(index: 7);
+      await tester.pumpAndSettle();
+      pending.complete([ramban]);
+      await tester.pumpAndSettle();
+      expect(find.text('רש״י על א׳:ח׳'), findsOneWidget);
+      expect(find.text('פירוש רש״י 1'), findsOneWidget);
+      await tester.binding.setSurfaceSize(const Size(840, 740));
+      await tester.pumpAndSettle();
+      final articleRect = tester.getRect(
+        find.byKey(const ValueKey('reader-scroll')),
+      );
+      final panelRect = tester.getRect(
+        find.byKey(const ValueKey('live-connections')),
+      );
+      expect(articleRect.top, panelRect.top);
+      expect(articleRect.overlaps(panelRect), isFalse);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(tester.takeException(), isNull);
+      // Resize can move the reading line; flush its debounced local visit.
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => journal.find(db));
+    },
+  );
+
   test(
     'pinned commentators survive reopening and stay separate from follows',
     () async {
@@ -158,6 +356,9 @@ void main() {
                 ),
               ),
               commentaries('Genesis 1:1').overrideWith((_) async => items),
+              sectionCommentaries(
+                'Genesis 1',
+              ).overrideWith((_) async => SectionCommentaries(items, const {})),
             ],
             child: MaterialApp(
               theme: appTheme(Brightness.light),
@@ -274,6 +475,9 @@ void main() {
                 ),
               ),
               commentaries('Genesis 1:1').overrideWith((_) async => items),
+              sectionCommentaries(
+                'Genesis 1',
+              ).overrideWith((_) async => SectionCommentaries(items, const {})),
             ],
             child: MaterialApp(
               theme: appTheme(Brightness.dark),
@@ -315,18 +519,26 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('commentator-row-רמב״ן')));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(ChoiceChip, 'רמב״ן'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'רמב״ן'), findsNothing);
       expect(find.text('פירוש רמב״ן 1'), findsOneWidget);
+      await tester.ensureVisible(find.widgetWithText(OutlinedButton, t.save));
+      await tester.pumpAndSettle();
       expect(
         find.widgetWithText(OutlinedButton, t.save).hitTestable(),
         findsOneWidget,
       );
-      // The pinned row stays available without reopening the picker.
+      // Favourites remain in the picker, leaving more room for moving text.
       await tester.tap(find.byKey(const ValueKey('previous-commentator')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('choose-commentator')));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ChoiceChip, 'רמב״ן'));
       await tester.pumpAndSettle();
       expect(find.text('פירוש רמב״ן 1'), findsOneWidget);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('commentary-note-רמב״ן on Genesis 1:1:1')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(
         find.byKey(const ValueKey('commentary-note-רמב״ן on Genesis 1:1:1')),
       );
@@ -402,6 +614,8 @@ void main() {
               ),
             ),
             commentaries('Genesis 1:1').overrideWith((_) async => []),
+            sectionCommentaries('Genesis 1')
+                .overrideWith((_) async => const SectionCommentaries([], {})),
             related('Genesis 1:1').overrideWith((_) => response.future),
           ],
           child: MaterialApp(
@@ -425,7 +639,7 @@ void main() {
     expect(tester.getSize(loader), const Size(28, 28));
     expect(
       find.descendant(
-        of: find.byType(BottomSheet),
+        of: find.byKey(const ValueKey('live-connections')),
         matching: find.byType(LinearProgressIndicator),
       ),
       findsNothing,
@@ -498,6 +712,9 @@ void main() {
             savedRefs.overrideWith((_) => Stream.value([])),
             passage('Genesis 1').overrideWith((_) async => text),
             commentaries('Genesis 1:1').overrideWith((_) async => links),
+            sectionCommentaries(
+              'Genesis 1',
+            ).overrideWith((_) async => SectionCommentaries(links, const {})),
           ],
           child: const ReaderApp(),
         ),

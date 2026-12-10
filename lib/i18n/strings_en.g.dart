@@ -176,6 +176,15 @@ class TranslationsEn with BaseTranslations<AppLocale, Translations> implements T
 	@override String commentatorPosition({required Object position, required Object total}) => '${position} of ${total}';
 	@override String commentatorsOn({required Object count}) => '${count} commentators on';
 	@override String get currentCommentator => 'Reading';
+	@override String get followingScroll => 'Following your scrolling';
+	@override String get lockedToVerse => 'Locked to this passage';
+	@override String get readingLine => 'Reading line';
+	@override String commentatorOn({required Object author, required Object source}) => '${author} on ${source}';
+	@override String noCommentOnVerse({required Object author, required Object verse}) => '${author} has no commentary on passage ${verse}.';
+	@override String nextCommentOnVerse({required Object verse}) => 'Their next commentary: passage ${verse}';
+	@override String get noLaterComment => 'No later commentary by this author in this chapter.';
+	@override String showCurrentVerse({required Object verse}) => 'You\'re at passage ${verse} — show it';
+	@override String get checkingCommentary => 'Checking for the next commentary…';
 	@override String get rishonimSpan => '11th–15th centuries';
 	@override String get acharonimSpan => '16th–18th centuries';
 	@override String get modernSpan => '19th–20th centuries';
@@ -372,6 +381,15 @@ extension on TranslationsEn {
 			'commentatorPosition' => ({required Object position, required Object total}) => '${position} of ${total}',
 			'commentatorsOn' => ({required Object count}) => '${count} commentators on',
 			'currentCommentator' => 'Reading',
+			'followingScroll' => 'Following your scrolling',
+			'lockedToVerse' => 'Locked to this passage',
+			'readingLine' => 'Reading line',
+			'commentatorOn' => ({required Object author, required Object source}) => '${author} on ${source}',
+			'noCommentOnVerse' => ({required Object author, required Object verse}) => '${author} has no commentary on passage ${verse}.',
+			'nextCommentOnVerse' => ({required Object verse}) => 'Their next commentary: passage ${verse}',
+			'noLaterComment' => 'No later commentary by this author in this chapter.',
+			'showCurrentVerse' => ({required Object verse}) => 'You\'re at passage ${verse} — show it',
+			'checkingCommentary' => 'Checking for the next commentary…',
 			'rishonimSpan' => '11th–15th centuries',
 			'acharonimSpan' => '16th–18th centuries',
 			'modernSpan' => '19th–20th centuries',
