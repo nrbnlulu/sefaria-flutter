@@ -206,11 +206,17 @@ void main() {
     final offset = visit['wordOffset'] as int;
     expect(offset, greaterThan(0));
     expect(text[offset - 1].trim(), isEmpty);
-    final before = tester.state<EditableTextState>(find.descendant(
-      of: find.byKey(const ValueKey('verse-0-false-0')),
-      matching: find.byType(EditableText),
-    )).renderEditable;
-    final savedCaret = before.getLocalRectForCaret(TextPosition(offset: offset));
+    final before = tester
+        .state<EditableTextState>(
+          find.descendant(
+            of: find.byKey(const ValueKey('verse-0-false-0')),
+            matching: find.byType(EditableText),
+          ),
+        )
+        .renderEditable;
+    final savedCaret = before.getLocalRectForCaret(
+      TextPosition(offset: offset),
+    );
     final savedTop = before.localToGlobal(savedCaret.topLeft).dy;
     final readingY = tester.getTopLeft(list).dy + 76;
     expect(savedTop, lessThanOrEqualTo(readingY));

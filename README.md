@@ -9,11 +9,11 @@
 
 ## הצצה לאפליקציה
 
-הדגמת תכונות מתוך האפליקציה, עם כיתוב בעברית וללא קריינות.
+הדגמת תכונות מעודכנת לגרסה 0.3.0 (כ־1:55), עם כיתוב בעברית וללא קריינות — כולל סמן הקריאה וחזרה למילה שבה עצרתם.
 
-https://github.com/user-attachments/assets/a5301edc-7a7d-48e5-9edd-24c53eb0b0e4
+https://github.com/user-attachments/assets/d4511e73-e623-4ba6-bf98-9c14d5a5b594
 
-[לסרטון ולפרטים נוספים](https://github.com/nrbnlulu/sefaria-flutter/issues/1#issuecomment-7581499306)
+[לסרטון ולפרטים נוספים](https://github.com/nrbnlulu/sefaria-flutter/issues/1#issuecomment-7598757412)
 
 ## קוראים ומעמיקים
 
