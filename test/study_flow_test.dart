@@ -190,7 +190,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('דף יומי'));
     await tester.pumpAndSettle();
-    expect(find.text('תנא'), findsOneWidget);
+    expect(
+      tester
+          .widget<SelectableText>(find.byKey(const ValueKey('verse-0-false-0')))
+          .textSpan!
+          .toPlainText(),
+      'תנא',
+    );
   });
   testWidgets('a topic links to subtopics and saves to the local shelf', (
     tester,
@@ -297,7 +303,13 @@ void main() {
     await tester.tap(find.byType(OutlinedButton).last);
     await tester.tap(find.byType(FilledButton).last);
     await tester.pumpAndSettle();
-    expect(find.text('וַיְכֻלּוּ'), findsOneWidget);
+    expect(
+      tester
+          .widget<SelectableText>(find.byKey(const ValueKey('verse-0-false-0')))
+          .textSpan!
+          .toPlainText(),
+      'וַיְכֻלּוּ',
+    );
     await tester.tap(find.byTooltip(t.bookmarkSource));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'שיעור');

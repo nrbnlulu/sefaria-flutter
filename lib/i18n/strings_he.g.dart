@@ -51,6 +51,15 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	/// he: 'אוטומטי'
 	String get automatic => 'אוטומטי';
 
+	/// he: 'הצג קו מיקוד קריאה'
+	String get showReadingHorizon => 'הצג קו מיקוד קריאה';
+
+	/// he: 'הסתר קו מיקוד קריאה'
+	String get hideReadingHorizon => 'הסתר קו מיקוד קריאה';
+
+	/// he: 'שורה $line'
+	String readingLineNumber({required Object line}) => 'שורה ${line}';
+
 	/// he: 'ידני'
 	String get manual => 'ידני';
 
@@ -66,8 +75,8 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	/// he: 'טרם נקרא'
 	String get passageUnread => 'טרם נקרא';
 
-	/// he: 'הקישו על הקו כדי לסמן כנקרא או כטרם נקרא'
-	String get markerHint => 'הקישו על הקו כדי לסמן כנקרא או כטרם נקרא';
+	/// he: 'גללו למעקב אחר המילה הראשונה בשורה, או הקישו על הקו לסימון ידני'
+	String get markerHint => 'גללו למעקב אחר המילה הראשונה בשורה, או הקישו על הקו לסימון ידני';
 
 	/// he: 'קורא ספריא'
 	String get app => 'קורא ספריא';
@@ -666,12 +675,15 @@ extension on Translations {
 			'passagesRead' => ({required Object read, required Object total}) => '${read} מתוך ${total} פסוקים נקראו',
 			'markThrough' => 'סמן עד כאן',
 			'automatic' => 'אוטומטי',
+			'showReadingHorizon' => 'הצג קו מיקוד קריאה',
+			'hideReadingHorizon' => 'הסתר קו מיקוד קריאה',
+			'readingLineNumber' => ({required Object line}) => 'שורה ${line}',
 			'manual' => 'ידני',
 			'currentPassage' => ({required Object verse}) => 'אתם בפסוק ${verse}',
 			'togglePassageRead' => ({required Object verse, required Object state}) => 'פסוק ${verse}: ${state}. הקישו לשינוי',
 			'passageRead' => 'נקרא',
 			'passageUnread' => 'טרם נקרא',
-			'markerHint' => 'הקישו על הקו כדי לסמן כנקרא או כטרם נקרא',
+			'markerHint' => 'גללו למעקב אחר המילה הראשונה בשורה, או הקישו על הקו לסימון ידני',
 			'app' => 'קורא ספריא',
 			'library' => 'ספרייה',
 			'saved' => 'שמורים',

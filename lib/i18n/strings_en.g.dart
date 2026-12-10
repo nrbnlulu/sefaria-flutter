@@ -41,12 +41,15 @@ class TranslationsEn with BaseTranslations<AppLocale, Translations> implements T
 	@override String passagesRead({required Object read, required Object total}) => '${read} of ${total} passages read';
 	@override String get markThrough => 'Mark up to here';
 	@override String get automatic => 'Automatic';
+	@override String get showReadingHorizon => 'Show reading focus line';
+	@override String get hideReadingHorizon => 'Hide reading focus line';
+	@override String readingLineNumber({required Object line}) => 'Line ${line}';
 	@override String get manual => 'Manual';
 	@override String currentPassage({required Object verse}) => 'At passage ${verse}';
 	@override String togglePassageRead({required Object verse, required Object state}) => 'Passage ${verse}: ${state}. Tap to toggle';
 	@override String get passageRead => 'Read';
 	@override String get passageUnread => 'Unread';
-	@override String get markerHint => 'Tap the margin line to mark read or unread';
+	@override String get markerHint => 'Scroll to follow the first word of each line, or tap the margin to mark read or unread';
 	@override String get app => 'Sefaria Reader';
 	@override String get library => 'Library';
 	@override String get saved => 'Saved';
@@ -255,12 +258,15 @@ extension on TranslationsEn {
 			'passagesRead' => ({required Object read, required Object total}) => '${read} of ${total} passages read',
 			'markThrough' => 'Mark up to here',
 			'automatic' => 'Automatic',
+			'showReadingHorizon' => 'Show reading focus line',
+			'hideReadingHorizon' => 'Hide reading focus line',
+			'readingLineNumber' => ({required Object line}) => 'Line ${line}',
 			'manual' => 'Manual',
 			'currentPassage' => ({required Object verse}) => 'At passage ${verse}',
 			'togglePassageRead' => ({required Object verse, required Object state}) => 'Passage ${verse}: ${state}. Tap to toggle',
 			'passageRead' => 'Read',
 			'passageUnread' => 'Unread',
-			'markerHint' => 'Tap the margin line to mark read or unread',
+			'markerHint' => 'Scroll to follow the first word of each line, or tap the margin to mark read or unread',
 			'app' => 'Sefaria Reader',
 			'library' => 'Library',
 			'saved' => 'Saved',

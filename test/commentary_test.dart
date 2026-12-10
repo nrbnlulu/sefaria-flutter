@@ -230,7 +230,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         (tester
-                    .widget<Container>(find.byKey(const ValueKey('passage-2')))
+                    .widget<AnimatedContainer>(
+                      find.byKey(const ValueKey('passage-2')),
+                    )
                     .decoration
                 as BoxDecoration)
             .color,
@@ -258,9 +260,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('רמב״ן על א׳:ה׳'), findsNothing);
       expect(find.textContaining('רמב״ן על א׳:'), findsOneWidget);
-      // Tapping a visible passage changes focus without opening a modal.
-      await tester.tap(
-        find.byKey(const ValueKey('verse-3-false-0')).hitTestable(),
+      // Bring the passage into the compact text pane and tap its first line;
+      // its center can now sit behind the floating reading controls.
+      list.itemScrollController!.jumpTo(index: 3);
+      await tester.pumpAndSettle();
+      await tester.tapAt(
+        tester.getTopLeft(find.byKey(const ValueKey('verse-3-false-0'))) +
+            const Offset(20, 16),
       );
       await tester.pumpAndSettle();
       expect(find.text('רמב״ן על א׳:ד׳'), findsOneWidget);

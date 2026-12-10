@@ -2,6 +2,10 @@ part of 'main.dart';
 
 enum Language { hebrew, both, english }
 
+const _readingBlue = Color(0xff4f6d82);
+Color _readingGold(BuildContext c) =>
+    isDark(c) ? const Color(0xffc8a567) : amber;
+
 Widget _selectionAction(String label, IconData icon, VoidCallback run) =>
     Expanded(
       child: TextButton(
@@ -43,6 +47,7 @@ class ReaderPage extends HookConsumerWidget {
       (display?['size'] as num?)?.toDouble().clamp(16, 36).toDouble() ?? 22.0,
     );
     final find = useState(false);
+    final horizon = useState(true);
     final t = c.t;
     final provider = passage(target.value);
     final result = ref.watch(provider);
@@ -58,6 +63,12 @@ class ReaderPage extends HookConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
+        titleTextStyle: TextStyle(
+          fontFamily: 'Heebo',
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+          color: Theme.of(c).colorScheme.onSurface,
+        ),
         bottom: p?.previous == null
             ? null
             : PreferredSize(
@@ -88,12 +99,29 @@ class ReaderPage extends HookConsumerWidget {
                 : he(c)
                 ? p.heReference
                 : p.reference,
-            style: serif,
           ),
         ),
         actions: [
           IconButton(
+            tooltip: horizon.value
+                ? t.hideReadingHorizon
+                : t.showReadingHorizon,
+            iconSize: 20,
+            constraints: const BoxConstraints.tightFor(width: 36, height: 40),
+            padding: EdgeInsets.zero,
+            color: horizon.value ? _readingGold(c) : null,
+            onPressed: () => horizon.value = !horizon.value,
+            icon: Icon(
+              horizon.value
+                  ? Icons.visibility_outlined
+                  : Icons.visibility_off_outlined,
+            ),
+          ),
+          IconButton(
             tooltip: t.myNotes,
+            constraints: const BoxConstraints.tightFor(width: 36, height: 40),
+            padding: EdgeInsets.zero,
+            iconSize: 20,
             onPressed: p == null
                 ? null
                 : () => push(c, NotesPage(book: p.bookKey)),
@@ -105,11 +133,17 @@ class ReaderPage extends HookConsumerWidget {
           ),
           IconButton(
             onPressed: () => find.value = !find.value,
+            constraints: const BoxConstraints.tightFor(width: 36, height: 40),
+            padding: EdgeInsets.zero,
+            iconSize: 20,
             tooltip: t.find,
             icon: const Icon(Icons.search),
           ),
           IconButton(
             tooltip: t.settings,
+            constraints: const BoxConstraints.tightFor(width: 36, height: 40),
+            padding: EdgeInsets.zero,
+            iconSize: 20,
             onPressed: () async {
               await showDialog<void>(
                 context: c,
@@ -171,6 +205,9 @@ class ReaderPage extends HookConsumerWidget {
           ),
           IconButton(
             tooltip: saved ? t.isSaved : t.save,
+            constraints: const BoxConstraints.tightFor(width: 36, height: 40),
+            padding: EdgeInsets.zero,
+            iconSize: 20,
             onPressed: p == null
                 ? null
                 : () => writeLocal(c, ref, (db) => setSaved(db, p, !saved)),
@@ -209,6 +246,7 @@ class ReaderPage extends HookConsumerWidget {
                         )
                         .firstOrNull
                   : null,
+              horizon: horizon.value,
               lang: lang.value,
               font: font.value,
               find: find.value,
@@ -224,6 +262,9 @@ class ReaderPage extends HookConsumerWidget {
   }
 }
 
+typedef _MarginText = ({RenderEditable editable, List<WordRange> ranges});
+typedef _MarginFocus = ({RenderEditable editable, int offset});
+
 class _PassageMargin extends StatelessWidget {
   const _PassageMargin({
     required this.index,
@@ -231,10 +272,14 @@ class _PassageMargin extends StatelessWidget {
     required this.skipped,
     required this.current,
     required this.toggle,
+    required this.texts,
+    required this.focus,
   });
   final int index;
   final bool read, skipped, current;
-  final VoidCallback? toggle;
+  final ValueChanged<Offset>? toggle;
+  final List<_MarginText> Function() texts;
+  final _MarginFocus? Function() focus;
 
   @override
   Widget build(BuildContext c) {
@@ -248,11 +293,19 @@ class _PassageMargin extends StatelessWidget {
       toggled: read,
       label: label,
       value: current ? c.t.readingLine : null,
+      onTap: toggle == null
+          ? null
+          : () => toggle!(
+              (c.findRenderObject() as RenderBox).localToGlobal(
+                const Offset(20, 0),
+              ),
+            ),
       child: Tooltip(
         message: label,
-        child: InkWell(
+        child: GestureDetector(
           key: ValueKey('passage-margin-$index'),
-          onTap: toggle,
+          behavior: HitTestBehavior.opaque,
+          onTapUp: toggle == null ? null : (d) => toggle!(d.globalPosition),
           child: SizedBox(
             width: 40,
             child: Stack(
@@ -261,9 +314,48 @@ class _PassageMargin extends StatelessWidget {
                 Positioned.fill(
                   child: CustomPaint(
                     painter: _MarginPainter(
-                      color: read ? actionColor(c) : tone(c, line),
+                      color: _readingBlue,
+                      unreadColor: Theme.of(c).colorScheme.onSurface
+                          .withValues(alpha: .16),
                       read: read,
                       skipped: skipped,
+                      texts: texts,
+                      focus: focus,
+                      origin: () => (c.findRenderObject() as RenderBox)
+                          .localToGlobal(Offset.zero)
+                          .dy,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 12,
+                  child: AnimatedScale(
+                    scale: read ? 1 : .35,
+                    duration: const Duration(milliseconds: 320),
+                    curve: Curves.easeOutBack,
+                    child: AnimatedOpacity(
+                      opacity: read ? 1 : 0,
+                      duration: const Duration(milliseconds: 220),
+                      child: Container(
+                        key: ValueKey('passage-read-badge-$index'),
+                        width: 20,
+                        height: 20,
+                        decoration: BoxDecoration(
+                          color: _readingGold(c),
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Theme.of(c).scaffoldBackgroundColor,
+                              spreadRadius: 3,
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.check,
+                          size: 13,
+                          color: Color(0xfffff8eb),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -281,33 +373,88 @@ class _MarginPainter extends CustomPainter {
     required this.color,
     required this.read,
     required this.skipped,
+    required this.unreadColor,
+    required this.texts,
+    required this.origin,
+    required this.focus,
   });
-  final Color color;
+  final Color color, unreadColor;
   final bool read, skipped;
+  final List<_MarginText> Function() texts;
+  final double Function() origin;
+  final _MarginFocus? Function() focus;
   @override
   void paint(Canvas canvas, Size size) {
-    if (skipped) return;
     final paint = Paint()
       ..color = color
-      ..strokeWidth = read ? 3 : 2
+      ..strokeWidth = 2
       ..strokeCap = StrokeCap.round;
     final x = size.width / 2;
     if (read) {
       canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
     } else {
-      for (var y = 0.0; y < size.height; y += 12) {
+      final bands = <({double top, double bottom})>[];
+      final top = origin();
+      for (final text in texts()) {
+        if (!text.editable.hasSize) continue;
+        final dy = text.editable.localToGlobal(Offset.zero).dy - top;
+        for (final r in text.ranges) {
+          for (final box in text.editable.getBoxesForSelection(
+            TextSelection(baseOffset: r.start, extentOffset: r.end),
+          )) {
+            bands.add((top: dy + box.top, bottom: dy + box.bottom));
+          }
+        }
+      }
+      // Unread lines preceding later read words are intentional visible gaps.
+      final lastRead = bands.fold<double>(
+        0,
+        (end, band) => math.max(end, band.bottom),
+      );
+      paint.color = unreadColor;
+      if (!skipped) {
+        for (var y = lastRead; y < size.height; y += 12) {
+          canvas.drawLine(
+            Offset(x, y),
+            Offset(x, math.min(y + 5, size.height)),
+            paint,
+          );
+        }
+      }
+      paint
+        ..color = color
+        ..strokeWidth = 2;
+      for (final band in bands) {
         canvas.drawLine(
-          Offset(x, y),
-          Offset(x, math.min(y + 5, size.height)),
+          Offset(x, band.top.clamp(0, size.height)),
+          Offset(x, band.bottom.clamp(0, size.height)),
           paint,
         );
+      }
+      final active = focus();
+      if (active != null) {
+        final preceding = texts().any(
+          (t) =>
+              t.editable == active.editable &&
+              t.ranges.any((r) => r.end == active.offset),
+        );
+        if (active.offset == 0 || preceding) {
+          final caret = active.editable.getLocalRectForCaret(
+            TextPosition(offset: active.offset),
+          );
+          final dy = active.editable.localToGlobal(Offset.zero).dy - top;
+          canvas.drawLine(
+            Offset(x, active.offset == 0 ? 0 : dy + caret.top),
+            Offset(x, dy + caret.center.dy),
+            paint,
+          );
+        }
       }
     }
   }
 
   @override
-  bool shouldRepaint(_MarginPainter old) =>
-      old.color != color || old.read != read || old.skipped != skipped;
+  bool shouldRepaint(_MarginPainter old) => true; // Geometry comes from the current RenderEditable after reflow.
 }
 
 typedef _Match = ({int index, bool english, int start, int end});
@@ -369,6 +516,7 @@ class _Reading extends HookConsumerWidget {
     required this.close,
     required this.go,
     required this.resume,
+    required this.horizon,
   });
   final Passage p;
   final int? initial;
@@ -378,6 +526,7 @@ class _Reading extends HookConsumerWidget {
   final VoidCallback close;
   final ValueChanged<String> go;
   final Json? resume;
+  final bool horizon;
   @override
   Widget build(BuildContext c, WidgetRef ref) {
     final t = c.t;
@@ -389,10 +538,25 @@ class _Reading extends HookConsumerWidget {
     final n = math.max(p.hebrew.length, p.english.length);
     final start = (initial ?? p.focus).clamp(0, math.max(0, n - 1)).toInt();
     final current = useState(start);
+    final focus = useState<Json?>(null);
     final controller = useMemoized(ItemScrollController.new);
     final positions = useMemoized(ItemPositionsListener.create);
     final userScrolling = useRef(false);
+    final programmaticScrolling = useRef(false);
     final read = readSegments(records, p.reference, n);
+    final coverage = sectionCoverage(records, p.reference);
+    final partial =
+        records
+                .where(
+                  (r) => r['kind'] == 'coverage' && r['ref'] == p.reference,
+                )
+                .firstOrNull?['partial']
+            as Map? ??
+        {};
+    final furthestRead = <int>[
+      ...read,
+      for (final key in partial.keys) int.tryParse('$key') ?? -1,
+    ].fold<int>(-1, math.max);
     final input = useTextEditingController();
     final q = useQuery(input);
     final scope = useState(0);
@@ -409,7 +573,17 @@ class _Reading extends HookConsumerWidget {
       () => List.generate(n, (_) => [GlobalKey(), GlobalKey()]),
       [p],
     );
-    final anchor = useRef<Json?>(resume);
+    final anchor = useRef<Json?>(
+      resume ??
+          {
+            'index': start,
+            'wordOffset': 0,
+            'english':
+                lang == Language.english ||
+                start >= p.hebrew.length ||
+                p.hebrew[start].isEmpty,
+          },
+    );
     final restoring = useRef(false);
     final restored = useRef(false);
     final settled = useRef<VoidCallback?>(null);
@@ -431,6 +605,37 @@ class _Reading extends HookConsumerWidget {
           ?.findRenderObject();
       if (object != null) visit(object);
       return found;
+    }
+
+    void showFocus(Json saved, RenderEditable? editable) {
+      final text = editable?.text?.toPlainText() ?? '';
+      final offset = (saved['wordOffset'] as int? ?? 0).clamp(0, text.length);
+      final word = RegExp(r'\S+').matchAsPrefix(text, offset);
+      final lineStart =
+          editable?.getLineAtOffset(TextPosition(offset: offset)).start ?? 0;
+      final before =
+          editable?.getBoxesForSelection(
+            TextSelection(baseOffset: 0, extentOffset: lineStart),
+          ) ??
+          [];
+      final box = viewport.currentContext?.findRenderObject() as RenderBox?;
+      final next = {
+        ...saved,
+        'end': word?.end ?? offset,
+        'word': word?.group(0)?.replaceAll(RegExp(r'[.,:"()״׳]'), '') ?? '',
+        'line': before.map((b) => b.top.round()).toSet().length + 1,
+        if (editable != null && box != null)
+          'y':
+              editable
+                  .localToGlobal(
+                    editable
+                        .getLocalRectForCaret(TextPosition(offset: offset))
+                        .center,
+                  )
+                  .dy -
+              box.localToGlobal(Offset.zero).dy,
+      };
+      if (focus.value.toString() != next.toString()) focus.value = next;
     }
 
     void captureAnchor() {
@@ -473,15 +678,13 @@ class _Reading extends HookConsumerWidget {
         ),
       );
       final text = editable.text?.toPlainText() ?? '';
-      var offset = line.start.clamp(0, text.length);
-      while (offset < text.length && text[offset].trim().isEmpty) {
-        offset++;
-      }
+      final offset = readingWordStart(text, line.start);
       anchor.value = {
         'index': current.value,
         'wordOffset': offset,
         'english': english,
       };
+      showFocus(anchor.value!, editable);
     }
 
     void restoreAnchor(Json saved) {
@@ -506,7 +709,7 @@ class _Reading extends HookConsumerWidget {
           final targetY = box
               .localToGlobal(Offset(0, box.size.height * readingLine.value))
               .dy;
-          final delta = editable.localToGlobal(caret.topLeft).dy - targetY;
+          final delta = editable.localToGlobal(caret.center).dy - targetY;
           final scrollable = Scrollable.maybeOf(ctx)?.position;
           if (scrollable != null) {
             scrollable.jumpTo(
@@ -524,7 +727,11 @@ class _Reading extends HookConsumerWidget {
           // Keep the canonical word, even if a wider line now starts earlier.
           // Repeated rotations must not gradually move the saved position back.
           anchor.value = saved;
-          if (editable == null) captureAnchor();
+          if (editable == null) {
+            captureAnchor();
+          } else {
+            showFocus(saved, editable);
+          }
           settled.value?.call();
         });
       });
@@ -619,25 +826,27 @@ class _Reading extends HookConsumerWidget {
         if (visible.isEmpty) return;
         final i = readingLineIndex(visible, n, readingLine.value);
         if (i == null) return;
+        final previousAnchor = anchor.value;
         if (current.value != i) {
-          final previous = current.value;
           current.value = i;
-          if (auto && !find && userScrolling.value && i > previous) {
-            writeLocal(
-              c,
-              ref,
-              (db) => setSegmentsRead(
-                db,
-                p,
-                List.generate(i - previous, (j) => previous + j),
-                true,
-              ),
-            );
-          }
           timer?.cancel();
           timer = Timer(const Duration(milliseconds: 400), persist);
         }
         if (userScrolling.value || anchor.value?['index'] != i) captureAnchor();
+        final nextAnchor = anchor.value;
+        if (auto &&
+            !find &&
+            userScrolling.value &&
+            previousAnchor != null &&
+            nextAnchor != null &&
+            (previousAnchor['index'] != nextAnchor['index'] ||
+                previousAnchor['wordOffset'] != nextAnchor['wordOffset'])) {
+          writeLocal(
+            c,
+            ref,
+            (db) => markReadingInterval(db, p, previousAnchor, nextAnchor),
+          );
+        }
         if (userScrolling.value) {
           timer?.cancel();
           timer = Timer(const Duration(milliseconds: 400), persist);
@@ -688,6 +897,192 @@ class _Reading extends HookConsumerWidget {
     final selected = matches.isEmpty
         ? null
         : matches[cursor.value.clamp(0, matches.length - 1)];
+    Widget readingControls() => Container(
+      padding: const EdgeInsets.fromLTRB(12, 24, 12, 10),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Theme.of(c).scaffoldBackgroundColor.withValues(alpha: 0),
+            Theme.of(c).scaffoldBackgroundColor.withValues(alpha: .95),
+            Theme.of(c).scaffoldBackgroundColor,
+          ],
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Material(
+              key: const ValueKey('reading-controls'),
+              color: tone(c, ivory).withValues(alpha: .97),
+              elevation: 8,
+              shadowColor: Colors.black26,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(28),
+                side: BorderSide(
+                  color: Theme.of(c).colorScheme.onSurface
+                      .withValues(alpha: .1),
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            t.currentPassage(
+                              verse: number(c, current.value + 1),
+                            ),
+                            key: const ValueKey('current-passage'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                        if (auto &&
+                            (focus.value?['word'] as String? ?? '')
+                                .isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            key: const ValueKey('current-reading-word'),
+                            constraints: const BoxConstraints(maxWidth: 120),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _readingGold(c).withValues(alpha: .12),
+                              border: Border.all(
+                                color: _readingGold(c).withValues(alpha: .3),
+                              ),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: _readingGold(c),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                Flexible(
+                                  child: Text(
+                                    focus.value?['word'] as String? ?? '',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: _readingGold(c),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    FilledButton(
+                      key: const ValueKey('mark-through'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _readingBlue,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(0, 32),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        textStyle: const TextStyle(fontSize: 12),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: db == null
+                          ? null
+                          : () {
+                              final saved = anchor.value;
+                              if (saved != null) {
+                                writeLocal(
+                                  c,
+                                  ref,
+                                  (db) => markReadThrough(db, p, saved),
+                                );
+                              }
+                            },
+                      child: Text(t.markThrough),
+                    ),
+                    FilterChip(
+                      key: const ValueKey('automatic-reading'),
+                      selected: auto,
+                      avatar: Icon(
+                        auto
+                            ? Icons.receipt_long_outlined
+                            : Icons.pan_tool_outlined,
+                        size: 14,
+                        color: auto ? _readingGold(c) : null,
+                      ),
+                      label: Text(auto ? t.automatic : t.manual),
+                      labelStyle: TextStyle(
+                        fontSize: 12,
+                        color: auto
+                            ? _readingGold(c)
+                            : Theme.of(c).colorScheme.onSurface,
+                      ),
+                      selectedColor: _readingGold(c).withValues(alpha: .15),
+                      backgroundColor: Theme.of(c).colorScheme.onSurface
+                          .withValues(alpha: .04),
+                      side: BorderSide(
+                        color: auto
+                            ? _readingGold(c).withValues(alpha: .4)
+                            : Theme.of(c).colorScheme.onSurface
+                                  .withValues(alpha: .12),
+                      ),
+                      showCheckmark: false,
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      onSelected: db == null
+                          ? null
+                          : (v) => writeLocal(
+                              c,
+                              ref,
+                              (db) => putEntry(db, 'settings', 'reader', {
+                                ...?pref,
+                                'auto': v,
+                              }),
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (viewportHeight.value > 300) ...[
+              const SizedBox(height: 8),
+              Text(
+                t.markerHint,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Theme.of(c).colorScheme.onSurface
+                      .withValues(alpha: .45),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
     Widget article() => Stack(
       key: viewport,
       children: [
@@ -698,9 +1093,16 @@ class _Reading extends HookConsumerWidget {
                 notification.dragDetails != null) {
               userScrolling.value = true;
             }
+            if (notification is ScrollStartNotification &&
+                notification.dragDetails == null &&
+                !userScrolling.value &&
+                !restoring.value) {
+              programmaticScrolling.value = true;
+            }
             if (notification is UserScrollNotification &&
                 notification.direction != ScrollDirection.idle) {
               userScrolling.value = true;
+              programmaticScrolling.value = false;
             }
             if (notification is ScrollEndNotification) {
               if (userScrolling.value &&
@@ -708,18 +1110,31 @@ class _Reading extends HookConsumerWidget {
                   !find &&
                   n > 0 &&
                   notification.metrics.extentAfter <= 1) {
-                writeLocal(
-                  c,
-                  ref,
-                  (db) => setSegmentsRead(db, p, [n - 1], true),
-                );
+                // Include the final visible lines, not a skipped prefix of a
+                // long last passage opened halfway through.
+                final from = anchor.value;
+                if (from != null) {
+                  final english = from['english'] == true;
+                  final texts = english ? p.english : p.hebrew;
+                  writeLocal(
+                    c,
+                    ref,
+                    (db) => markReadingInterval(db, p, from, {
+                      'index': n - 1,
+                      'english': english,
+                      'wordOffset': n <= texts.length ? texts[n - 1].length : 0,
+                    }),
+                  );
+                }
               }
               // ItemPositionsListener reports after layout, which can be
               // later than ScrollEnd for a short drag or wheel tick.
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (!c.mounted) return;
+                if (programmaticScrolling.value) captureAnchor();
                 settled.value?.call();
                 userScrolling.value = false;
+                programmaticScrolling.value = false;
               });
             }
             return false;
@@ -730,7 +1145,10 @@ class _Reading extends HookConsumerWidget {
             itemPositionsListener: positions,
             initialScrollIndex: current.value,
             initialAlignment: 0,
-            padding: inset,
+            padding: inset.copyWith(
+              top: 28,
+              bottom: math.max(140, viewportHeight.value * .58),
+            ),
             itemCount: n + 1,
             itemBuilder: (_, i) {
               if (i == n) {
@@ -774,6 +1192,21 @@ class _Reading extends HookConsumerWidget {
               }
               Widget passageText(String s, bool en) {
                 final spans = <InlineSpan>[];
+                final ranges = readWordRanges(records, p, i, en);
+                final tracked =
+                    auto &&
+                    !read.contains(i) &&
+                    focus.value?['index'] == i &&
+                    (focus.value?['english'] == true) == en;
+                final focusStart = tracked
+                    ? (focus.value?['wordOffset'] as int? ?? 0).clamp(
+                        0,
+                        s.length,
+                      )
+                    : 0;
+                final focusEnd = tracked
+                    ? (focus.value?['end'] as int? ?? 0).clamp(0, s.length)
+                    : 0;
                 final highlights = byKind(records, 'annotation')
                     .where(
                       (r) =>
@@ -800,6 +1233,11 @@ class _Reading extends HookConsumerWidget {
                     r['end'] as int,
                   ],
                   for (final m in found) ...[m.start, m.end],
+                  for (final r in ranges) ...[
+                    r.start.clamp(0, s.length),
+                    r.end.clamp(0, s.length),
+                  ],
+                  if (tracked) ...[focusStart, focusEnd],
                 }.toList()..sort();
                 for (var b = 0; b < boundaries.length - 1; b++) {
                   final start = boundaries[b], end = boundaries[b + 1];
@@ -813,6 +1251,14 @@ class _Reading extends HookConsumerWidget {
                   final match = found
                       .where((m) => m.start <= start && m.end >= end)
                       .firstOrNull;
+                  final wasRead = ranges.any(
+                    (r) => r.start <= start && r.end >= end,
+                  );
+                  final focused =
+                      tracked &&
+                      start >= focusStart &&
+                      start < focusEnd &&
+                      end <= focusEnd;
                   spans.add(
                     TextSpan(
                       text: s.substring(start, end),
@@ -821,14 +1267,24 @@ class _Reading extends HookConsumerWidget {
                             ? (match == selected
                                   ? const Color(0xffe6ad40)
                                   : const Color(0xfff5e1a3))
-                            : mark == null
-                            ? null
-                            : tone(c, _noteTints[_noteColor(mark)]),
+                            : mark != null
+                            ? tone(c, _noteTints[_noteColor(mark)])
+                            : focused
+                            ? _readingGold(c).withValues(alpha: .18)
+                            : null,
                         color: match != null
                             ? ink
+                            : focused
+                            ? _readingGold(c)
                             : mark != null
                             ? tone(c, ink)
+                            : wasRead
+                            ? Theme.of(c).colorScheme.onSurface
+                                  .withValues(alpha: .64)
                             : null,
+                        decoration: focused ? TextDecoration.underline : null,
+                        decorationColor: _readingGold(c).withValues(alpha: .6),
+                        decorationThickness: 1.5,
                       ),
                     ),
                   );
@@ -840,13 +1296,9 @@ class _Reading extends HookConsumerWidget {
                     key: ValueKey('verse-$i-$en-${selectionEpoch.value}'),
                     textDirection: en ? TextDirection.ltr : TextDirection.rtl,
                     style: TextStyle(
-                      color: read.contains(i)
-                          ? Theme.of(c).colorScheme.onSurface
-                                .withValues(alpha: .64)
-                          : null,
                       fontFamily: en ? 'Source Serif' : hebrewFont(s),
                       fontSize: en ? font * .82 : font,
-                      height: 1.55,
+                      height: 2.05,
                     ),
                     onTap: () => commentary(i),
                     onSelectionChanged: (range, cause) {
@@ -1005,11 +1457,17 @@ class _Reading extends HookConsumerWidget {
                 );
               }
 
-              return Container(
+              return AnimatedContainer(
                 key: ValueKey('passage-$i'),
+                duration: const Duration(milliseconds: 220),
+                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.symmetric(vertical: 12),
                 decoration: BoxDecoration(
                   color: !connections.value
-                      ? null
+                      ? auto && current.value == i
+                            ? Theme.of(c).colorScheme.onSurface
+                                  .withValues(alpha: .025)
+                            : null
                       : locked.value == i
                       ? tone(c, const Color(0xfff1ebdd))
                       : current.value == i
@@ -1024,15 +1482,76 @@ class _Reading extends HookConsumerWidget {
                       _PassageMargin(
                         index: i,
                         read: read.contains(i),
-                        skipped: !read.contains(i) && read.any((v) => v > i),
+                        skipped: !read.contains(i) && furthestRead > i,
                         current: current.value == i,
+                        focus: () {
+                          if (!auto ||
+                              focus.value?['index'] != i ||
+                              read.contains(i)) {
+                            return null;
+                          }
+                          final editable = editableAt(
+                            i,
+                            focus.value?['english'] == true,
+                          );
+                          if (editable == null) return null;
+                          return (
+                            editable: editable,
+                            offset: focus.value?['wordOffset'] as int? ?? 0,
+                          );
+                        },
+                        texts: () => [
+                          for (final en in [false, true])
+                            if (editableAt(i, en) case final editable?)
+                              (
+                                editable: editable,
+                                ranges: readWordRanges(records, p, i, en),
+                              ),
+                        ],
                         toggle: db == null
                             ? null
-                            : () => writeLocal(
-                                c,
-                                ref,
-                                (db) => setSegmentsRead(db, p, [i], null),
-                              ),
+                            : (point) {
+                                for (final en in [false, true]) {
+                                  final editable = editableAt(i, en);
+                                  if (editable == null) continue;
+                                  final top = editable.localToGlobal(
+                                    Offset.zero,
+                                  );
+                                  if (point.dy < top.dy ||
+                                      point.dy >=
+                                          top.dy + editable.size.height) {
+                                    continue;
+                                  }
+                                  final line = editable.getLineAtOffset(
+                                    editable.getPositionForPoint(
+                                      Offset(
+                                        top.dx + editable.size.width / 2,
+                                        point.dy,
+                                      ),
+                                    ),
+                                  );
+                                  writeLocal(
+                                    c,
+                                    ref,
+                                    (db) => setWordsRead(
+                                      db,
+                                      p,
+                                      i,
+                                      en,
+                                      line.start,
+                                      line.end,
+                                      null,
+                                    ),
+                                  );
+                                  return;
+                                }
+                                // The passage heading still toggles it all.
+                                writeLocal(
+                                  c,
+                                  ref,
+                                  (db) => setSegmentsRead(db, p, [i], null),
+                                );
+                              },
                       ),
                       Expanded(
                         child: Column(
@@ -1040,15 +1559,51 @@ class _Reading extends HookConsumerWidget {
                           children: [
                             Row(
                               children: [
-                                Expanded(
-                                  child: Text(
-                                    number(c, i + 1),
-                                    style: TextStyle(
-                                      color: tone(c, amber),
-                                      fontWeight: FontWeight.bold,
-                                    ),
+                                Text(
+                                  number(c, i + 1),
+                                  style: TextStyle(
+                                    color: _readingGold(c),
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                 ),
+                                if (auto && focus.value?['index'] == i) ...[
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    key: ValueKey('reading-line-badge-$i'),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: _readingGold(c)
+                                          .withValues(alpha: .15),
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: Text(
+                                      t.readingLineNumber(
+                                        line: focus.value?['line'] as int? ?? 1,
+                                      ),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: _readingGold(c),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            if ((lang != Language.english || find) &&
+                                i < p.hebrew.length)
+                              passageText(p.hebrew[i], false),
+                            if ((lang != Language.hebrew ||
+                                    find && include.value) &&
+                                i < p.english.length)
+                              passageText(p.english[i], true),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
                                 IconButton(
                                   visualDensity: VisualDensity.compact,
                                   tooltip: t.newNote,
@@ -1106,14 +1661,6 @@ class _Reading extends HookConsumerWidget {
                                 ),
                               ],
                             ),
-                            if ((lang != Language.english || find) &&
-                                i < p.hebrew.length)
-                              passageText(p.hebrew[i], false),
-                            if ((lang != Language.hebrew ||
-                                    find && include.value) &&
-                                i < p.english.length)
-                              passageText(p.english[i], true),
-                            const SizedBox(height: 12),
                           ],
                         ),
                       ),
@@ -1124,33 +1671,59 @@ class _Reading extends HookConsumerWidget {
             },
           ),
         ),
-        if (n > 0)
-          PositionedDirectional(
-            start: 29,
-            top: readingLine.value * viewportHeight.value - 11,
+        if (n > 0 && horizon && auto)
+          Positioned(
+            top: readingLine.value * viewportHeight.value,
+            left: 20,
+            right: 20,
             child: IgnorePointer(
               child: Container(
-                key: const ValueKey('reading-line'),
-                width: 22,
-                height: 22,
+                key: const ValueKey('reading-horizon'),
+                height: 1,
                 decoration: BoxDecoration(
-                  color: tone(c, amber),
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: tone(c, amber).withValues(alpha: .18),
-                      spreadRadius: 4,
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.expand_more,
-                  size: 18,
-                  color: Colors.white,
+                  gradient: LinearGradient(
+                    begin: he(c) ? Alignment.centerRight : Alignment.centerLeft,
+                    end: he(c) ? Alignment.centerLeft : Alignment.centerRight,
+                    colors: [
+                      _readingGold(c).withValues(alpha: .3),
+                      _readingGold(c).withValues(alpha: .1),
+                      _readingGold(c).withValues(alpha: 0),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
+        if (n > 0 && auto && !read.contains(current.value))
+          AnimatedPositionedDirectional(
+            duration: const Duration(milliseconds: 100),
+            curve: Curves.easeOut,
+            start: 35,
+            top:
+                ((focus.value?['y'] as num?)?.toDouble() ??
+                    readingLine.value * viewportHeight.value) -
+                5,
+            child: IgnorePointer(
+              child: Container(
+                key: const ValueKey('reading-line'),
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: _readingGold(c),
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: _readingGold(c).withValues(alpha: .55),
+                      spreadRadius: 2,
+                      blurRadius: 12,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (n > 0)
+          Positioned(bottom: 0, left: 0, right: 0, child: readingControls()),
       ],
     );
     return Column(
@@ -1163,18 +1736,49 @@ class _Reading extends HookConsumerWidget {
                 ref.read(_destination.notifier).select(4);
                 Navigator.popUntil(c, (r) => r.isFirst);
               },
-              child: Text(
-                t.passagesRead(read: read.length, total: n),
-                key: const ValueKey('chapter-read-count'),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      t.passagesRead(read: read.length, total: n),
+                      key: const ValueKey('chapter-read-count'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(c).colorScheme.onSurface
+                            .withValues(alpha: .6),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${(coverage * 100).round()}%',
+                    key: const ValueKey('chapter-read-percent'),
+                    textDirection: TextDirection.ltr,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontFamily: 'monospace',
+                      color: _readingBlue,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-          LinearProgressIndicator(
-            key: const ValueKey('chapter-coverage'),
-            value: read.length / n,
-            minHeight: 3,
-            color: actionColor(c),
-            semanticsLabel: t.passagesRead(read: read.length, total: n),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 2, 20, 10),
+            child: LinearProgressIndicator(
+              key: const ValueKey('chapter-coverage'),
+              value: coverage,
+              minHeight: 2.5,
+              borderRadius: BorderRadius.circular(4),
+              backgroundColor: Theme.of(c).colorScheme.onSurface
+                  .withValues(alpha: .1),
+              color: _readingBlue,
+              semanticsLabel: t.passagesRead(read: read.length, total: n),
+            ),
           ),
         ],
         if (find)
@@ -1264,8 +1868,7 @@ class _Reading extends HookConsumerWidget {
                     final textHeight = !connections.value || horizontal
                         ? bounds.maxHeight
                         : bounds.maxHeight * textFlex / (textFlex + panelFlex);
-                    readingLine.value =
-                        math.min(76.0, textHeight * .4) / textHeight;
+                    readingLine.value = .32;
                     viewportHeight.value = textHeight;
                     final size = (
                       bounds.maxWidth,
@@ -1327,60 +1930,6 @@ class _Reading extends HookConsumerWidget {
                   },
                 ),
         ),
-        if (n > 0)
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Wrap(
-                    spacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        t.currentPassage(verse: number(c, current.value + 1)),
-                        key: const ValueKey('current-passage'),
-                      ),
-                      FilledButton(
-                        key: const ValueKey('mark-through'),
-                        onPressed: db == null
-                            ? null
-                            : () => writeLocal(
-                                c,
-                                ref,
-                                (db) => setSegmentsRead(
-                                  db,
-                                  p,
-                                  List.generate(current.value + 1, (i) => i),
-                                  true,
-                                ),
-                              ),
-                        child: Text(t.markThrough),
-                      ),
-                      FilterChip(
-                        key: const ValueKey('automatic-reading'),
-                        selected: auto,
-                        label: Text(auto ? t.automatic : t.manual),
-                        onSelected: db == null
-                            ? null
-                            : (v) => writeLocal(
-                                c,
-                                ref,
-                                (db) => putEntry(db, 'settings', 'reader', {
-                                  ...?pref,
-                                  'auto': v,
-                                }),
-                              ),
-                      ),
-                    ],
-                  ),
-                  Text(t.markerHint, style: Theme.of(c).textTheme.labelSmall),
-                ],
-              ),
-            ),
-          ),
         if (selection.value case final selectedText?)
           Column(
             children: [

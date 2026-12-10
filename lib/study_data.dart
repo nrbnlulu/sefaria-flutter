@@ -101,10 +101,215 @@ double sectionCoverage(Iterable<Json> rows, String reference) {
       .firstOrNull;
   if (progress != null) {
     final count = progress['count'] as int? ?? 0;
-    return count == 0 ? 0 : readSegments(rows, reference, count).length / count;
+    final partial = progress['partial'] as Map? ?? {};
+    return count == 0
+        ? 0
+        : (readSegments(rows, reference, count).length +
+                  partial.values.whereType<num>().fold<double>(
+                    0,
+                    (sum, fraction) => sum + fraction.toDouble(),
+                  )) /
+              count;
   }
   return rows.any((r) => r['kind'] == 'read' && r['ref'] == reference) ? 1 : 0;
 }
+
+/// UTF-16 word boundaries, shared with the selectable text and resume anchors.
+/// Ranges are half-open and independent of wrapping, font size and pixels.
+typedef WordRange = ({int start, int end});
+
+int readingWordStart(String text, int offset) {
+  offset = offset.clamp(0, text.length);
+  while (offset > 0 &&
+      offset < text.length &&
+      text[offset].trim().isNotEmpty &&
+      text[offset - 1].trim().isNotEmpty) {
+    offset--;
+  }
+  while (offset < text.length && text[offset].trim().isEmpty) {
+    offset++;
+  }
+  return offset;
+}
+
+String _wordKey(int index, bool english) => '$index/${english ? 'en' : 'he'}';
+
+List<WordRange> _decodeRanges(dynamic value) => [
+  if (value is List)
+    for (final pair in value)
+      if (pair is List &&
+          pair.length == 2 &&
+          pair[0] is int &&
+          pair[1] is int &&
+          pair[1] > pair[0])
+        (start: pair[0] as int, end: pair[1] as int),
+];
+
+List<WordRange> readWordRanges(
+  Iterable<Json> rows,
+  Passage p,
+  int index,
+  bool english,
+) {
+  final text = _readingText(p, index, english);
+  if (readSegments(
+    rows,
+    p.reference,
+    p.hebrew.length > p.english.length ? p.hebrew.length : p.english.length,
+  ).contains(index)) {
+    return [(start: 0, end: text.length)];
+  }
+  final coverage = rows
+      .where((r) => r['kind'] == 'coverage' && r['ref'] == p.reference)
+      .firstOrNull;
+  return [
+    for (final r in _decodeRanges(
+      (coverage?['words'] as Map?)?[_wordKey(index, english)],
+    ))
+      if (r.start < text.length)
+        (
+          start: r.start.clamp(0, text.length),
+          end: r.end.clamp(0, text.length),
+        ),
+  ];
+}
+
+String _readingText(Passage p, int index, bool english) {
+  final texts = english ? p.english : p.hebrew;
+  return index >= 0 && index < texts.length ? texts[index] : '';
+}
+
+List<WordRange> _mergeRanges(List<WordRange> ranges) {
+  ranges.sort((a, b) => a.start.compareTo(b.start));
+  final merged = <WordRange>[];
+  for (final r in ranges) {
+    if (merged.isNotEmpty && r.start <= merged.last.end) {
+      final last = merged.removeLast();
+      merged.add((start: last.start, end: r.end > last.end ? r.end : last.end));
+    } else {
+      merged.add(r);
+    }
+  }
+  return merged;
+}
+
+/// Read/unread a word interval, retaining gaps on either side. Null toggles.
+Future<void> setWordsRead(
+  Database db,
+  Passage p,
+  int index,
+  bool english,
+  int start,
+  int end,
+  bool? value,
+) => _editCoverage(db, p, (read, words) {
+  _editWords(p, read, words, index, english, start, end, value);
+});
+
+void _editWords(
+  Passage p,
+  Set<int> read,
+  Map<String, dynamic> words,
+  int index,
+  bool english,
+  int start,
+  int end,
+  bool? value,
+) {
+  final text = _readingText(p, index, english);
+  start = readingWordStart(text, start);
+  end = readingWordStart(text, end);
+  if (end <= start) return;
+  final key = _wordKey(index, english);
+  final wasComplete = read.contains(index);
+  final ranges = wasComplete
+      ? <WordRange>[(start: 0, end: text.length)]
+      : _decodeRanges(words[key]);
+  final covered = ranges.any((r) => r.start <= start && r.end >= end);
+  final mark = value ?? !covered;
+  // Editing a formerly complete passage must also remove its completion.
+  read.remove(index);
+  if (wasComplete) {
+    words.remove(_wordKey(index, !english));
+  }
+  final next = mark
+      ? _mergeRanges([...ranges, (start: start, end: end)])
+      : <WordRange>[
+          for (final r in ranges) ...[
+            if (r.start < start)
+              (start: r.start, end: r.end < start ? r.end : start),
+            if (r.end > end) (start: r.start > end ? r.start : end, end: r.end),
+          ],
+        ];
+  words[key] = [
+    for (final r in next) [r.start, r.end],
+  ];
+}
+
+/// Mark only the interval actually traversed, never an unseen prefix after a
+/// search, jump, manual skim, or reopening in the middle of a passage.
+Future<void> markReadingInterval(
+  Database db,
+  Passage p,
+  Json from,
+  Json to,
+) => _editCoverage(db, p, (read, words) {
+  final a = from['index'] as int;
+  final b = to['index'] as int;
+  final english = from['english'] == true;
+  final toEnglish = to['english'] == true;
+  if (a > b) return;
+  if (a == b && english != toEnglish) {
+    // Bilingual passages lay Hebrew before English. Passing between the two
+    // blocks is forward reading; the reverse direction must never fill gaps.
+    if (english) return;
+    _editWords(
+      p,
+      read,
+      words,
+      a,
+      false,
+      from['wordOffset'] as int? ?? 0,
+      _readingText(p, a, false).length,
+      true,
+    );
+    _editWords(p, read, words, b, true, 0, to['wordOffset'] as int? ?? 0, true);
+    return;
+  }
+  for (var i = a; i <= b; i++) {
+    final en = i == b ? toEnglish : english;
+    _editWords(
+      p,
+      read,
+      words,
+      i,
+      en,
+      i == a ? from['wordOffset'] as int? ?? 0 : 0,
+      i == b ? to['wordOffset'] as int? ?? 0 : _readingText(p, i, en).length,
+      true,
+    );
+  }
+});
+
+Future<void> markReadThrough(Database db, Passage p, Json to) =>
+    _editCoverage(db, p, (read, words) {
+      final index = to['index'] as int;
+      for (var i = 0; i < index; i++) {
+        read.add(i);
+        words.remove(_wordKey(i, false));
+        words.remove(_wordKey(i, true));
+      }
+      _editWords(
+        p,
+        read,
+        words,
+        index,
+        to['english'] == true,
+        0,
+        to['wordOffset'] as int? ?? 0,
+        true,
+      );
+    });
 
 /// Merge inside a transaction so scrolling and manual edits cannot lose updates.
 /// A null value toggles the requested segments using the latest stored state.
@@ -113,6 +318,25 @@ Future<void> setSegmentsRead(
   Passage p,
   Iterable<int> indices,
   bool? value,
+) => _editCoverage(db, p, (read, words) {
+  final count = p.hebrew.length > p.english.length
+      ? p.hebrew.length
+      : p.english.length;
+  for (final i in indices.where((i) => i >= 0 && i < count)) {
+    if (value ?? !read.contains(i)) {
+      read.add(i);
+    } else {
+      read.remove(i);
+    }
+    words.remove(_wordKey(i, false));
+    words.remove(_wordKey(i, true));
+  }
+});
+
+Future<void> _editCoverage(
+  Database db,
+  Passage p,
+  void Function(Set<int>, Map<String, dynamic>) edit,
 ) => db.transaction((txn) async {
   final count = p.hebrew.length > p.english.length
       ? p.hebrew.length
@@ -123,11 +347,32 @@ Future<void> setSegmentsRead(
   final previous = await coverage.get(txn);
   final completed = await completion.get(txn);
   final read = readSegments([?previous, ?completed], p.reference, count);
-  for (final i in indices.where((i) => i >= 0 && i < count)) {
-    if (value ?? !read.contains(i)) {
-      read.add(i);
-    } else {
-      read.remove(i);
+  final words = Map<String, dynamic>.from(previous?['words'] as Map? ?? {});
+  edit(read, words);
+  final partial = <String, double>{};
+  for (var i = 0; i < count; i++) {
+    var fraction = 0.0;
+    for (final english in [false, true]) {
+      final tokens = RegExp(r'\S+').allMatches(_readingText(p, i, english));
+      final ranges = _decodeRanges(words[_wordKey(i, english)]);
+      if (tokens.isEmpty || ranges.isEmpty) continue;
+      final covered =
+          tokens
+              .where(
+                (word) => ranges.any(
+                  (r) => r.start <= word.start && r.end >= word.end,
+                ),
+              )
+              .length /
+          tokens.length;
+      if (covered > fraction) fraction = covered;
+    }
+    if (fraction == 1) read.add(i);
+    if (read.contains(i)) {
+      words.remove(_wordKey(i, false));
+      words.remove(_wordKey(i, true));
+    } else if (fraction > 0) {
+      partial['$i'] = fraction;
     }
   }
   await coverage.put(txn, {
@@ -136,6 +381,8 @@ Future<void> setSegmentsRead(
     ...position(p, 0),
     'count': count,
     'segments': read.toList()..sort(),
+    'words': words,
+    'partial': partial,
   });
   if (read.length == count) {
     if (completed == null) {

@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,20 +12,21 @@ import 'package:sefaria_reader/main.dart';
 import 'package:sefaria_reader/study_data.dart';
 import 'package:sembast/sembast_memory.dart';
 
-Passage chapter(List<String> text) => Passage(
-  'Genesis 1',
-  [],
-  text,
-  '',
-  null,
-  null,
-  'בראשית א׳',
-  false,
-  '',
-  book: 'Genesis',
-  heBook: 'בראשית',
-  chapterCount: 50,
-);
+Passage chapter(List<String> text, {List<String> english = const []}) =>
+    Passage(
+      'Genesis 1',
+      english,
+      text,
+      '',
+      null,
+      null,
+      'בראשית א׳',
+      false,
+      '',
+      book: 'Genesis',
+      heBook: 'בראשית',
+      chapterCount: 50,
+    );
 
 Widget reader(Database db, Passage p, {int? index}) => TranslationProvider(
   child: ProviderScope(
@@ -148,26 +152,29 @@ void main() {
 
       list.itemScrollController!.jumpTo(index: 6);
       await flush(tester, db);
-      await tester.tap(find.byKey(const ValueKey('passage-margin-6')));
+      final margin = find.byKey(const ValueKey('passage-margin-6'));
+      // The heading toggles the passage; taps beside text toggle that line.
+      await tester.tapAt(tester.getTopLeft(margin) + const Offset(20, 10));
       await flush(tester, db);
       expect(readSegments(await rows(tester, db), p.reference, 12), {
         ...read,
         6,
       });
-      await tester.tap(find.byKey(const ValueKey('passage-margin-6')));
+      await tester.tapAt(tester.getTopLeft(margin) + const Offset(20, 10));
       await flush(tester, db);
       expect(readSegments(await rows(tester, db), p.reference, 12), read);
       await tester.tap(find.byKey(const ValueKey('mark-through')));
       await flush(tester, db);
       final through = readSegments(await rows(tester, db), p.reference, 12);
-      expect(through, containsAll(List.generate(7, (i) => i)));
+      expect(through, containsAll(List.generate(6, (i) => i)));
+      expect(through, isNot(contains(6)));
       expect(
         tester
             .widget<LinearProgressIndicator>(
               find.byKey(const ValueKey('chapter-coverage')),
             )
             .value,
-        through.length / 12,
+        sectionCoverage(await rows(tester, db), p.reference),
       );
       expect(
         (await rows(
@@ -218,7 +225,9 @@ void main() {
       TextPosition(offset: offset),
     );
     final savedTop = before.localToGlobal(savedCaret.topLeft).dy;
-    final readingY = tester.getTopLeft(list).dy + 76;
+    final readingY = tester
+        .getCenter(find.byKey(const ValueKey('reading-line')))
+        .dy;
     expect(savedTop, lessThanOrEqualTo(readingY));
     expect(savedTop + savedCaret.height, greaterThanOrEqualTo(readingY));
 
@@ -233,8 +242,11 @@ void main() {
           .renderEditable;
       final caret = editable.getLocalRectForCaret(TextPosition(offset: offset));
       expect(
-        editable.localToGlobal(caret.topLeft).dy,
-        closeTo(tester.getTopLeft(list).dy + 76, 2),
+        editable.localToGlobal(caret.center).dy,
+        closeTo(
+          tester.getCenter(find.byKey(const ValueKey('reading-line'))).dy,
+          2,
+        ),
       );
     }
 
@@ -259,6 +271,334 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await flush(tester, db);
   });
+
+  test(
+    'word ranges persist interior gaps and update fractional coverage',
+    () async {
+      final factory = newDatabaseFactoryMemory();
+      var db = await factory.openDatabase('word-coverage');
+      final p = chapter(['אחד שני שלישי רביעי חמישי']);
+      await setWordsRead(db, p, 0, false, 0, 7, true);
+      await setWordsRead(db, p, 0, false, 20, 25, true);
+      var records = (await journal.find(db)).map((r) => r.value).toList();
+      expect(readSegments(records, p.reference, 1), isEmpty);
+      expect(readWordRanges(records, p, 0, false), [
+        (start: 0, end: 8),
+        (start: 20, end: 25),
+      ]);
+      expect(sectionCoverage(records, p.reference), .6);
+      await db.close();
+      db = await factory.openDatabase('word-coverage');
+      records = (await journal.find(db)).map((r) => r.value).toList();
+      expect(sectionCoverage(records, p.reference), .6);
+      await setWordsRead(db, p, 0, false, 8, 20, true);
+      expect(await journal.record('read/Genesis 1').exists(db), isTrue);
+      await setWordsRead(db, p, 0, false, 8, 14, false);
+      records = (await journal.find(db)).map((r) => r.value).toList();
+      expect(await journal.record('read/Genesis 1').exists(db), isFalse);
+      expect(sectionCoverage(records, p.reference), .8);
+      await setSegmentsRead(db, p, [0], false);
+      records = (await journal.find(db)).map((r) => r.value).toList();
+      expect(readWordRanges(records, p, 0, false), isEmpty);
+      expect(sectionCoverage(records, p.reference), 0);
+      await db.close();
+    },
+  );
+
+  testWidgets(
+    'real long prose tracks words with wheel, manual gaps and reflow',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final db = await newDatabaseFactoryMemory().openDatabase('real-prose');
+      // Sefaria: Ner Mitzvah, Volume I:7 (the long passage in the report).
+      final text = File('test/fixtures/ner_mitzvah_7.txt')
+          .readAsStringSync()
+          .trim();
+      final p = chapter([text]);
+      await tester.pumpWidget(reader(db, p));
+      await flush(tester, db);
+      expect(find.text(t.automatic), findsOneWidget);
+      final list = find.byKey(const ValueKey('reader-scroll'));
+      Future<void> wheel(double dy) async {
+        await tester.sendEventToBinding(
+          PointerScrollEvent(
+            position: tester.getTopLeft(list) + const Offset(80, 250),
+            scrollDelta: Offset(0, dy),
+            kind: PointerDeviceKind.mouse,
+          ),
+        );
+        await flush(tester, db);
+      }
+
+      int offset(List<Json> data) =>
+          data.firstWhere((r) => r['kind'] == 'visit')['wordOffset'] as int;
+      double progress() => tester
+          .widget<LinearProgressIndicator>(
+            find.byKey(const ValueKey('chapter-coverage')),
+          )
+          .value!;
+      void expectWordAtLine(int offset) {
+        final editable = tester
+            .state<EditableTextState>(
+              find.descendant(
+                of: find.byKey(const ValueKey('verse-0-false-0')),
+                matching: find.byType(EditableText),
+              ),
+            )
+            .renderEditable;
+        final caret = editable.getLocalRectForCaret(
+          TextPosition(offset: offset),
+        );
+        expect(
+          editable.localToGlobal(caret.center).dy,
+          closeTo(
+            tester.getCenter(find.byKey(const ValueKey('reading-line'))).dy,
+            2,
+          ),
+        );
+      }
+
+      await wheel(220);
+      var data = await rows(tester, db);
+      final first = offset(data);
+      expect(first, greaterThan(0));
+      expect(readWordRanges(data, p, 0, false), [(start: 0, end: first)]);
+      expect(progress(), greaterThan(0));
+      expect(progress(), lessThan(1));
+      expect(
+        tester.getSize(find.byKey(const ValueKey('reading-line'))),
+        const Size(10, 10),
+      );
+      final wordChip = find.byKey(const ValueKey('current-reading-word'));
+      expect(wordChip, findsOneWidget);
+      expect(
+        find.descendant(
+          of: wordChip,
+          matching: find.text(
+            text
+                .substring(first)
+                .split(' ')
+                .first
+                .replaceAll(RegExp(r'[.,:"()״׳]'), ''),
+          ),
+        ),
+        findsOneWidget,
+      );
+      final atFirst = tester.widget<SelectableText>(
+        find.byKey(const ValueKey('verse-0-false-0')),
+      );
+      expect(
+        atFirst.textSpan!.children!.cast<TextSpan>().any(
+          (s) => s.style?.decoration == TextDecoration.underline,
+        ),
+        isTrue,
+      );
+      final beforeHide = progress();
+      await tester.tap(find.byTooltip(t.hideReadingHorizon));
+      await flush(tester, db);
+      expect(find.byKey(const ValueKey('reading-horizon')), findsNothing);
+      expect(progress(), beforeHide);
+      await tester.tap(find.byTooltip(t.showReadingHorizon));
+      await flush(tester, db);
+      expect(find.byKey(const ValueKey('reading-horizon')), findsOneWidget);
+      expect(find.text('איפוס'), findsNothing);
+      await wheel(180);
+      data = await rows(tester, db);
+      final second = offset(data);
+      expect(second, greaterThan(first));
+      expect(readWordRanges(data, p, 0, false), [(start: 0, end: second)]);
+      final beforeBack = progress();
+      await wheel(-120);
+      expect(progress(), beforeBack);
+      await tester.tap(find.byKey(const ValueKey('automatic-reading')));
+      await flush(tester, db);
+      expect(find.byKey(const ValueKey('current-reading-word')), findsNothing);
+      await wheel(440);
+      data = await rows(tester, db);
+      final skippedTo = offset(data);
+      expect(skippedTo, greaterThan(second));
+      expect(progress(), beforeBack);
+      await tester.tap(find.byKey(const ValueKey('automatic-reading')));
+      await flush(tester, db);
+      await wheel(180);
+      data = await rows(tester, db);
+      final afterGap = offset(data);
+      expect(readWordRanges(data, p, 0, false), [
+        (start: 0, end: second),
+        (start: skippedTo, end: afterGap),
+      ]);
+
+      // Only read words are grey, even though this is still the same passage.
+      final selectable = tester.widget<SelectableText>(
+        find.byKey(const ValueKey('verse-0-false-0')),
+      );
+      final spans = selectable.textSpan!.children!.cast<TextSpan>().toList();
+      expect(spans.any((s) => s.style?.color?.a == .64), isTrue);
+      expect(spans.any((s) => s.style?.color == null), isTrue);
+
+      // Mark-through fills the gap but stops at the current word, not the end.
+      await tester.tap(find.byKey(const ValueKey('automatic-reading')));
+      await flush(tester, db);
+      await tester.tap(find.byKey(const ValueKey('mark-through')));
+      await flush(tester, db);
+      data = await rows(tester, db);
+      expect(readWordRanges(data, p, 0, false), [(start: 0, end: afterGap)]);
+      expect(readSegments(data, p.reference, 1), isEmpty);
+      final beforeReflow = progress();
+      await tester.tap(find.byKey(const ValueKey('automatic-reading')));
+      await flush(tester, db);
+      await tester.binding.setSurfaceSize(const Size(700, 740));
+      await flush(tester, db);
+      data = await rows(tester, db);
+      expect(offset(data), afterGap);
+      expect(progress(), beforeReflow);
+      expectWordAtLine(afterGap);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byTooltip(t.settings));
+      await tester.pumpAndSettle();
+      final slider = find.byType(Slider).first;
+      await tester.tapAt(
+        tester.getTopLeft(slider) +
+            Offset(tester.getSize(slider).width * .75, 20),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text(t.close));
+      await flush(tester, db);
+      data = await rows(tester, db);
+      expect(offset(data), afterGap);
+      expect(progress(), beforeReflow);
+      expectWordAtLine(afterGap);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await flush(tester, db);
+      await tester.binding.setSurfaceSize(const Size(320, 700));
+      await tester.pumpWidget(reader(db, p));
+      await flush(tester, db);
+      data = await rows(tester, db);
+      expect(offset(data), afterGap);
+      expect(progress(), beforeReflow);
+      expectWordAtLine(afterGap);
+      expect(tester.takeException(), isNull);
+      final editable = tester
+          .state<EditableTextState>(
+            find.descendant(
+              of: find.byKey(const ValueKey('verse-0-false-0')),
+              matching: find.byType(EditableText),
+            ),
+          )
+          .renderEditable;
+      final margin = find.byKey(const ValueKey('passage-margin-0'));
+      final point = Offset(
+        tester.getCenter(margin).dx,
+        tester.getCenter(find.byKey(const ValueKey('reading-line'))).dy + 120,
+      );
+      final line = editable.getLineAtOffset(
+        editable.getPositionForPoint(
+          Offset(
+            editable.localToGlobal(Offset.zero).dx + editable.size.width / 2,
+            point.dy,
+          ),
+        ),
+      );
+      final lineStart = readingWordStart(text, line.start);
+      final lineEnd = readingWordStart(text, line.end);
+      await tester.tapAt(point);
+      await flush(tester, db);
+      expect(readWordRanges(await rows(tester, db), p, 0, false), [
+        (start: 0, end: afterGap),
+        (start: lineStart, end: lineEnd),
+      ]);
+      await tester.tapAt(point);
+      await flush(tester, db);
+      expect(readWordRanges(await rows(tester, db), p, 0, false), [
+        (start: 0, end: afterGap),
+      ]);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await flush(tester, db);
+    },
+  );
+
+  test(
+    'bilingual scrolling keeps each word range in its own language',
+    () async {
+      final db = await newDatabaseFactoryMemory().openDatabase(
+        'bilingual-words',
+      );
+      final p = chapter(['אחד שני שלישי'], english: ['one two three']);
+      await markReadingInterval(
+        db,
+        p,
+        {'index': 0, 'wordOffset': 4, 'english': false},
+        {'index': 0, 'wordOffset': 4, 'english': true},
+      );
+      var data = (await journal.find(db)).map((r) => r.value).toList();
+      expect(readWordRanges(data, p, 0, false), [(start: 4, end: 13)]);
+      expect(readWordRanges(data, p, 0, true), [(start: 0, end: 4)]);
+      expect(sectionCoverage(data, p.reference), closeTo(2 / 3, .001));
+      await markReadingInterval(
+        db,
+        p,
+        {'index': 0, 'wordOffset': 4, 'english': true},
+        {'index': 0, 'wordOffset': 0, 'english': false},
+      );
+      data = (await journal.find(db)).map((r) => r.value).toList();
+      expect(readWordRanges(data, p, 0, false), [(start: 4, end: 13)]);
+      await markReadingInterval(
+        db,
+        p,
+        {'index': 0, 'wordOffset': 4, 'english': true},
+        {'index': 0, 'wordOffset': 13, 'english': true},
+      );
+      data = (await journal.find(db)).map((r) => r.value).toList();
+      expect(readSegments(data, p.reference, 1), {0});
+      await db.close();
+    },
+  );
+
+  testWidgets(
+    'a jump within prose never fills the skipped prefix, even at end',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final db = await newDatabaseFactoryMemory().openDatabase('prose-jump');
+      final p = chapter([
+        File('test/fixtures/ner_mitzvah_7.txt').readAsStringSync().trim(),
+      ]);
+      await tester.pumpWidget(reader(db, p));
+      await flush(tester, db);
+      final list = find.byKey(const ValueKey('reader-scroll'));
+      final scrollable = tester.state<ScrollableState>(
+        find.descendant(of: list, matching: find.byType(Scrollable)).first,
+      );
+      scrollable.position.jumpTo(500);
+      await flush(tester, db);
+      var data = await rows(tester, db);
+      final skippedTo =
+          data.firstWhere((r) => r['kind'] == 'visit')['wordOffset'] as int;
+      expect(skippedTo, greaterThan(0));
+      expect(readWordRanges(data, p, 0, false), isEmpty);
+      await tester.sendEventToBinding(
+        PointerScrollEvent(
+          position: tester.getTopLeft(list) + const Offset(80, 250),
+          scrollDelta: const Offset(0, 100000),
+          kind: PointerDeviceKind.mouse,
+        ),
+      );
+      await flush(tester, db);
+      data = await rows(tester, db);
+      expect(readWordRanges(data, p, 0, false), [
+        (start: skippedTo, end: p.hebrew[0].length),
+      ]);
+      expect(readSegments(data, p.reference, 1), isEmpty);
+      expect(sectionCoverage(data, p.reference), lessThan(1));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await flush(tester, db);
+    },
+  );
 
   testWidgets('chapter map renders partial coverage and opens the chapter', (
     tester,
