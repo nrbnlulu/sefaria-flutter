@@ -14,7 +14,9 @@ const _noteTints = [
 ];
 List<String> _colorNames(Translations t) => [t.gold, t.blue, t.green, t.pink];
 int _noteColor(Json row) => (row['color'] as int? ?? 0).clamp(0, 3);
-String _annotationLabel(BuildContext c, Json row) => he(c)
+String _annotationLabel(BuildContext c, Json row) => row['commentary'] is Map
+    ? '${row[he(c) ? 'label' : 'source']}'
+    : he(c)
     ? '${row['label']}'.replaceFirst(
         RegExp(r':\d+$'),
         ':${number(c, (row['index'] as int? ?? 0) + 1)}',
@@ -65,6 +67,7 @@ Future<void> editAnnotation(
   required int end,
   required bool english,
   Json? old,
+  Commentary? commentary,
 }) async {
   final rows = ref.read(entries).value ?? [];
   final result = await sheet<({String note, String group, int color})>(
@@ -95,7 +98,11 @@ Future<void> editAnnotation(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          he(ctx)
+                          commentary != null
+                              ? (he(ctx)
+                                    ? commentary.heTitle
+                                    : commentary.title)
+                              : he(ctx)
                               ? '${p.heReference}:${number(ctx, index + 1)}'
                               : p.segmentRef(index),
                           style: TextStyle(
@@ -106,6 +113,10 @@ Future<void> editAnnotation(
                         ),
                         Text(
                           text,
+                          maxLines: commentary == null ? null : 4,
+                          overflow: commentary == null
+                              ? null
+                              : TextOverflow.ellipsis,
                           style: sourceStyle(text)
                               .copyWith(fontSize: 19, height: 1.5),
                           textDirection: english
@@ -252,6 +263,7 @@ Future<void> editAnnotation(
       start: start,
       end: end,
       english: english,
+      commentary: commentary,
     ),
   );
 }
@@ -483,6 +495,7 @@ class _NoteCard extends ConsumerWidget {
             end: row['end'] as int,
             english: row['english'] == true,
             old: row,
+            commentary: annotationCommentary(row),
           );
         }
       } catch (_) {

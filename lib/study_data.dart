@@ -24,6 +24,29 @@ Future<void> putEntry(Database db, String kind, String key, Json fields) =>
       ...fields,
     });
 
+final pinnedCommentators = Provider<Set<String>>(
+  (ref) => {
+    for (final row in ref.watch(entries).value ?? <Json>[])
+      if (row['kind'] == 'commentator' && row['author'] is String)
+        row['author'] as String,
+  },
+);
+
+Future<void> setCommentatorPinned(
+  Database db,
+  Commentary item,
+  bool pinned,
+) async {
+  if (pinned) {
+    await putEntry(db, 'commentator', item.author, {
+      'author': item.author,
+      'he': item.heAuthor,
+    });
+  } else {
+    await journal.record('commentator/${item.author}').delete(db);
+  }
+}
+
 Json position(Passage p, int index) => {
   'ref': p.reference,
   'he': p.heReference,
@@ -118,8 +141,11 @@ Future<void> saveAnnotation(
   required int start,
   required int end,
   required bool english,
+  Commentary? commentary,
 }) => db.transaction((txn) async {
-  final source = english ? p.english[index] : p.hebrew[index];
+  final source = commentary == null
+      ? (english ? p.english[index] : p.hebrew[index])
+      : (english ? commentary.english : commentary.hebrew);
   if (start < 0 ||
       end <= start ||
       end > source.length ||
@@ -134,8 +160,15 @@ Future<void> saveAnnotation(
     'kind': 'annotation',
     'time': DateTime.now().millisecondsSinceEpoch,
     ...position(p, index),
-    'source': p.segmentRef(index),
-    'label': '${p.heReference}:${index + 1}',
+    'source': commentary?.title ?? p.segmentRef(index),
+    'label': commentary?.heTitle ?? '${p.heReference}:${index + 1}',
+    if (commentary != null)
+      'commentary': {
+        'title': commentary.title,
+        'heTitle': commentary.heTitle,
+        'hebrew': commentary.hebrew,
+        'english': commentary.english,
+      },
     'excerpt': text,
     'note': note,
     'color': color.clamp(0, 3),
@@ -158,6 +191,21 @@ Future<void> saveAnnotation(
     });
   }
 });
+
+Commentary? annotationCommentary(Json row) {
+  final saved = row['commentary'];
+  if (saved is! Map) return null;
+  return (
+    title: saved['title'] as String,
+    heTitle: saved['heTitle'] as String,
+    hebrew: saved['hebrew'] as String,
+    english: saved['english'] as String,
+    author: '',
+    heAuthor: '',
+    period: '',
+    periodStart: null,
+  );
+}
 
 String bilingual(dynamic value, bool he) {
   if (value is! Map) return clean(value);

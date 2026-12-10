@@ -50,8 +50,35 @@ class ReaderPage extends HookConsumerWidget {
     final saved =
         ref.watch(savedRefs).value?.any((r) => r.reference == p?.reference) ??
         false;
+    void go(String reference) {
+      target.value = reference;
+      find.value = false;
+    }
+
     return Scaffold(
       appBar: AppBar(
+        bottom: p?.previous == null
+            ? null
+            : PreferredSize(
+                preferredSize: const Size.fromHeight(48),
+                child: shell(
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Semantics(
+                        identifier: 'previous-section-top',
+                        child: TextButton.icon(
+                          key: const ValueKey('previous-section-top'),
+                          onPressed: () => go(p!.previous!),
+                          icon: const Icon(Icons.arrow_back),
+                          label: Text(t.previous),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
         title: InkWell(
           onTap: () => jump(c, book: p?.bookKey ?? 'Genesis'),
           child: Text(
@@ -161,10 +188,7 @@ class ReaderPage extends HookConsumerWidget {
             font: font.value,
             find: find.value,
             close: () => find.value = false,
-            go: (s) {
-              target.value = s;
-              find.value = false;
-            },
+            go: go,
           ),
           () => ref.invalidate(provider),
         ),
@@ -973,92 +997,43 @@ class _Connections extends HookConsumerWidget {
   Widget build(BuildContext c, WidgetRef ref) {
     final tab = useState(0);
     final author = useState<String?>(null);
-    final all = useState(false);
     final t = c.t;
     final source = p.segmentRef(index);
     final comments = commentaries(source);
     final rel = related(source);
     return Column(
       children: [
-        sheetHeading(
-          c,
-          '${t.commentaries} · ${he(c) ? '${p.heReference}:${number(c, index + 1)}' : source}',
-        ),
-        textTabs(
-          [t.commentaries, t.translations, t.linked, t.topics],
-          tab.value,
-          (v) => tab.value = v,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: textTabs(
+                  [t.commentaries, t.translations, t.sources, t.topics],
+                  tab.value,
+                  (v) => tab.value = v,
+                  stretch: true,
+                ),
+              ),
+              IconButton(
+                tooltip: t.close,
+                onPressed: () => Navigator.pop(c),
+                icon: const Icon(Icons.close),
+              ),
+            ],
+          ),
         ),
         Expanded(
           child: tab.value == 0
               ? asyncBody(ref.watch(comments), (items) {
                   if (items.isEmpty) return empty(t.noComments);
-                  final authors = items.map((v) => v.author).toSet().toList();
-                  final active = author.value ?? authors.first;
-                  final chosen = items
-                      .where((v) => v.author == active)
-                      .toList();
-                  return ListView.builder(
-                    padding: inset,
-                    itemCount: chosen.length + 1,
-                    itemBuilder: (_, i) {
-                      if (i == 0) {
-                        return Wrap(
-                          spacing: 6,
-                          children: [
-                            for (final name in authors.take(
-                              all.value ? authors.length : 4,
-                            ))
-                              ChoiceChip(
-                                label: Text(
-                                  he(c)
-                                      ? items
-                                            .firstWhere((v) => v.author == name)
-                                            .heAuthor
-                                      : name,
-                                ),
-                                selected: active == name,
-                                onSelected: (_) => author.value = name,
-                              ),
-                            if (authors.length > 4)
-                              ActionChip(
-                                label: Text(all.value ? t.close : t.more),
-                                onPressed: () => all.value = !all.value,
-                              ),
-                          ],
-                        );
-                      }
-                      final item = chosen[i - 1];
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            '${he(c) ? item.heTitle : item.title}  ${item.period}',
-                            style: TextStyle(color: tone(c, amber)),
-                          ),
-                          SelectableText(
-                            _commentText(item, lang),
-                            style: sourceStyle(_commentText(item, lang))
-                                .copyWith(height: 1.6, fontSize: 19),
-                          ),
-                          Wrap(
-                            spacing: 6,
-                            children: [
-                              FilledButton(
-                                onPressed: () => Navigator.pop(c, item),
-                                child: Text(t.alongside),
-                              ),
-                              OutlinedButton(
-                                onPressed: () =>
-                                    editMark(c, ref, p, index, comment: item),
-                                child: Text(t.save),
-                              ),
-                            ],
-                          ),
-                          const Divider(),
-                        ],
-                      );
-                    },
+                  return _CommentaryReading(
+                    items: items,
+                    p: p,
+                    index: index,
+                    lang: lang,
+                    selected: author.value,
+                    select: (name) => author.value = name,
                   );
                 }, () => ref.invalidate(comments))
               : asyncBody(ref.watch(rel), (data) {
@@ -1083,29 +1058,12 @@ class _Connections extends HookConsumerWidget {
                             l['type'] == 'targum',
                       )
                       .toList();
-                  final english =
-                      tab.value == 1 &&
-                      index < p.english.length &&
-                      p.english[index].isNotEmpty;
+                  if (links.isEmpty) return empty(t.noResults);
                   return ListView.builder(
                     padding: inset,
-                    itemCount:
-                        links.length + (english || links.isEmpty ? 1 : 0),
+                    itemCount: links.length,
                     itemBuilder: (_, i) {
-                      if (i == 0 && english) {
-                        return panel(
-                          SelectableText(
-                            p.english[index],
-                            textDirection: TextDirection.ltr,
-                            style: const TextStyle(
-                              fontFamily: 'Source Serif',
-                              fontSize: 18,
-                            ),
-                          ),
-                        );
-                      }
-                      if (links.isEmpty) return empty(t.noResults);
-                      final l = links[i - (english ? 1 : 0)];
+                      final l = links[i];
                       return ListTile(
                         title: Text(
                           he(c)

@@ -426,6 +426,63 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	/// he: 'העת החדשה'
 	String get modernEra => 'העת החדשה';
 
+	/// he: 'תקופה לא ידועה'
+	String get unknownPeriod => 'תקופה לא ידועה';
+
+	/// he: 'טוען…'
+	String get loading => 'טוען…';
+
+	/// he: 'חיפוש מפרש — שם, ספר או מחבר'
+	String get searchCommentator => 'חיפוש מפרש — שם, ספר או מחבר';
+
+	/// he: 'המפרשים שלי'
+	String get myCommentators => 'המפרשים שלי';
+
+	/// he: 'שלי:'
+	String get mineShort => 'שלי:';
+
+	/// he: 'המפרש הקודם'
+	String get previousCommentator => 'המפרש הקודם';
+
+	/// he: 'המפרש הבא'
+	String get nextCommentator => 'המפרש הבא';
+
+	/// he: '$position מתוך $total'
+	String commentatorPosition({required Object position, required Object total}) => '${position} מתוך ${total}';
+
+	/// he: '$count מפרשים על'
+	String commentatorsOn({required Object count}) => '${count} מפרשים על';
+
+	/// he: 'פתוח'
+	String get currentCommentator => 'פתוח';
+
+	/// he: 'המאות ה־11–15'
+	String get rishonimSpan => 'המאות ה־11–15';
+
+	/// he: 'המאות ה־16–18'
+	String get acharonimSpan => 'המאות ה־16–18';
+
+	/// he: 'המאות ה־19–20'
+	String get modernSpan => 'המאות ה־19–20';
+
+	/// he: 'הוסף למפרשים שלי'
+	String get pinCommentator => 'הוסף למפרשים שלי';
+
+	/// he: 'הסר מהמפרשים שלי'
+	String get unpinCommentator => 'הסר מהמפרשים שלי';
+
+	/// he: 'לחצו על עריכה כדי לבחור את המפרשים שלכם.'
+	String get pinCommentatorHint => 'לחצו על עריכה כדי לבחור את המפרשים שלכם.';
+
+	/// he: 'סמנו כוכב ליד המפרשים שתרצו להצמיד.'
+	String get editCommentatorHint => 'סמנו כוכב ליד המפרשים שתרצו להצמיד.';
+
+	/// he: 'אין מפרש בשם הזה על הפסוק. נסו לחפש בכל הספרייה.'
+	String get noCommentatorMatches => 'אין מפרש בשם הזה על הפסוק. נסו לחפש בכל הספרייה.';
+
+	/// he: 'סיום'
+	String get done => 'סיום';
+
 	/// he: 'הערה'
 	String get selectionNote => 'הערה';
 
@@ -680,6 +737,25 @@ extension on Translations {
 			'rishonim' => 'ראשונים',
 			'acharonim' => 'אחרונים',
 			'modernEra' => 'העת החדשה',
+			'unknownPeriod' => 'תקופה לא ידועה',
+			'loading' => 'טוען…',
+			'searchCommentator' => 'חיפוש מפרש — שם, ספר או מחבר',
+			'myCommentators' => 'המפרשים שלי',
+			'mineShort' => 'שלי:',
+			'previousCommentator' => 'המפרש הקודם',
+			'nextCommentator' => 'המפרש הבא',
+			'commentatorPosition' => ({required Object position, required Object total}) => '${position} מתוך ${total}',
+			'commentatorsOn' => ({required Object count}) => '${count} מפרשים על',
+			'currentCommentator' => 'פתוח',
+			'rishonimSpan' => 'המאות ה־11–15',
+			'acharonimSpan' => 'המאות ה־16–18',
+			'modernSpan' => 'המאות ה־19–20',
+			'pinCommentator' => 'הוסף למפרשים שלי',
+			'unpinCommentator' => 'הסר מהמפרשים שלי',
+			'pinCommentatorHint' => 'לחצו על עריכה כדי לבחור את המפרשים שלכם.',
+			'editCommentatorHint' => 'סמנו כוכב ליד המפרשים שתרצו להצמיד.',
+			'noCommentatorMatches' => 'אין מפרש בשם הזה על הפסוק. נסו לחפש בכל הספרייה.',
+			'done' => 'סיום',
 			'selectionNote' => 'הערה',
 			'appearance' => 'מראה',
 			'systemTheme' => 'מערכת',

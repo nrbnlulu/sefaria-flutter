@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:sefaria_reader/i18n/strings.g.dart';
@@ -11,6 +13,452 @@ import 'package:sefaria_reader/study_data.dart';
 import 'package:sembast/sembast_memory.dart';
 
 void main() {
+  List<Commentary> parse(List<Map<String, dynamic>> links) =>
+      parseCommentaries(Uint8List.fromList(utf8.encode(jsonEncode(links))));
+
+  Map<String, dynamic> link(
+    String author, {
+    dynamic dates,
+    String segment = '1',
+  }) => {
+    'type': 'commentary',
+    'sourceRef': '$author on Genesis 1:1:$segment',
+    'collectiveTitle': {'en': author, 'he': author},
+    'compDate': dates,
+    'he': 'פירוש $author $segment',
+  };
+
+  test('commentary authors are chronological, with undated authors last', () {
+    final items = parse([
+      link('Undated'),
+      link('Modern', dates: [1800, 1850]),
+      link('Ramban', dates: [1246, 1270]),
+      link('Rashi', dates: [1075, 1105]),
+      link('Ancient', dates: [-200, -100]),
+      link('Rashi', dates: [1075, 1105], segment: '2'),
+      link('Also modern', dates: [1800, 1900]),
+      link('Empty dates', dates: []),
+      link('Invalid dates', dates: ['unknown']),
+    ]);
+    expect(commentaryAuthors(items), [
+      'Ancient',
+      'Rashi',
+      'Ramban',
+      'Modern',
+      'Also modern',
+      'Undated',
+      'Empty dates',
+      'Invalid dates',
+    ]);
+    expect(
+      items.where((item) => item.author == 'Rashi').map((item) => item.title),
+      ['Rashi on Genesis 1:1:1', 'Rashi on Genesis 1:1:2'],
+    );
+    expect(items[3].period, '1075–1105');
+    expect(commentaryAuthors([]), isEmpty);
+  });
+
+  test('an author uses the earliest available date across their comments', () {
+    expect(
+      commentaryAuthors(
+        parse([
+          link('Rashi'),
+          link('Ramban', dates: [1246, 1270]),
+          link('Rashi', dates: [1105, 1075], segment: '2'),
+        ]),
+      ),
+      ['Rashi', 'Ramban'],
+    );
+  });
+
+  test('period groups are chronological and keep undated authors separate', () {
+    expect(
+      commentaryGroups(
+        parse([
+          link('Unknown'),
+          link('Modern', dates: [1950, 2000]),
+          link('Rashi'),
+          link('Acharon', dates: [1600, 1700]),
+          link('Ramban', dates: [1246, 1270]),
+          link('Rashi', dates: [1075, 1105], segment: '2'),
+          link('Gaon', dates: [900, 950]),
+          link('Amora', dates: [300, 400]),
+          link('Tanna', dates: [100, 200]),
+        ]),
+      ),
+      {
+        'T': ['Tanna'],
+        'A': ['Amora'],
+        'G': ['Gaon'],
+        'RI': ['Rashi', 'Ramban'],
+        'AH': ['Acharon'],
+        'CO': ['Modern'],
+        '': ['Unknown'],
+      },
+    );
+    expect(commentaryGroups([]), isEmpty);
+  });
+
+  test(
+    'pinned commentators survive reopening and stay separate from follows',
+    () async {
+      final factory = newDatabaseFactoryMemory();
+      var db = await factory.openDatabase('commentator-pins');
+      final item = parse([
+        link('Rashi', dates: [1075, 1105]),
+      ]).single;
+      await putEntry(db, 'follow', 'rashi', {'name': 'Rashi'});
+      await setCommentatorPinned(db, item, true);
+      await db.close();
+      db = await factory.openDatabase('commentator-pins');
+      expect(
+        (await journal.record('commentator/Rashi').get(db))?['author'],
+        'Rashi',
+      );
+      await setCommentatorPinned(db, item, false);
+      expect(await journal.record('commentator/Rashi').exists(db), isFalse);
+      expect(await journal.record('follow/rashi').exists(db), isTrue);
+      await db.close();
+    },
+  );
+
+  testWidgets(
+    'picker searches quoted names and groups authors chronologically',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final db = await newDatabaseFactoryMemory().openDatabase(
+        'commentary-order',
+      );
+      final items = parse([
+        link('מודרני', dates: [1950, 2000]),
+        link('ללא תאריך'),
+        link('רמב״ן', dates: [1246, 1270]),
+        link('רש״י', dates: [1075, 1105]),
+        link('קדום', dates: [500, 600]),
+        link('מלבי״ם', dates: [1840, 1870]),
+      ]);
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: ProviderScope(
+            overrides: [
+              database.overrideWith((_) => db),
+              catalog.overrideWith((_) async => []),
+              passage('Genesis 1').overrideWith(
+                (_) async => Passage(
+                  'Genesis 1',
+                  [],
+                  ['טקסט לדוגמה'],
+                  '',
+                  null,
+                  null,
+                  'בראשית א׳',
+                  false,
+                  '',
+                ),
+              ),
+              commentaries('Genesis 1:1').overrideWith((_) async => items),
+            ],
+            child: MaterialApp(
+              theme: appTheme(Brightness.light),
+              locale: const Locale('he'),
+              supportedLocales: AppLocaleUtils.supportedLocales,
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
+              home: const ReaderPage(reference: 'Genesis 1'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('טקסט לדוגמה'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ChoiceChip), findsNothing);
+      expect(find.text('פירוש קדום 1'), findsOneWidget);
+      expect(find.text('1 מתוך 6'), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.byKey(const ValueKey('previous-commentator')),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.byKey(const ValueKey('next-commentator')));
+      await tester.pumpAndSettle();
+      expect(find.text('פירוש רש״י 1'), findsOneWidget);
+      expect(find.text('2 מתוך 6'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('choose-commentator')));
+      await tester.pumpAndSettle();
+      final rishonim = find.byKey(const ValueKey('commentator-era-RI'));
+      expect(rishonim, findsOneWidget);
+      // Rishonim start closed, even if the current commentator is in this era.
+      expect(find.byKey(const ValueKey('commentator-row-רש״י')), findsNothing);
+      await tester.tap(rishonim);
+      await tester.pumpAndSettle();
+      final rashi = find.byKey(const ValueKey('commentator-row-רש״י'));
+      final ramban = find.byKey(const ValueKey('commentator-row-רמב״ן'));
+      expect(tester.widget<ListTile>(rashi).selected, isTrue);
+      expect(
+        tester.getTopLeft(rashi).dy,
+        lessThan(tester.getTopLeft(ramban).dy),
+      );
+      final search = find.byKey(const ValueKey('commentator-search'));
+      await tester.enterText(search, 'רשי');
+      await tester.pumpAndSettle();
+      expect(rashi, findsOneWidget);
+      expect(ramban, findsNothing);
+      await tester.enterText(search, 'מלבים');
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('commentator-row-מלבי״ם')),
+        findsOneWidget,
+      );
+      await tester.enterText(search, 'אין כזה');
+      await tester.pumpAndSettle();
+      expect(find.text(t.noCommentatorMatches), findsOneWidget);
+      await tester.enterText(search, 'מלבים');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('commentator-row-מלבי״ם')));
+      await tester.pumpAndSettle();
+      expect(find.text('פירוש מלבי״ם 1'), findsOneWidget);
+      expect(find.text('4 מתוך 6'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('next-commentator')));
+      await tester.pumpAndSettle();
+      expect(find.text('פירוש מודרני 1'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('next-commentator')));
+      await tester.pumpAndSettle();
+      expect(find.text('פירוש ללא תאריך 1'), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(const ValueKey('next-commentator')))
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.byKey(const ValueKey('previous-commentator')));
+      await tester.pumpAndSettle();
+      expect(find.text('פירוש מודרני 1'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'favourites can be edited and a commentary note keeps its source',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 740));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final db = await newDatabaseFactoryMemory().openDatabase(
+        'commentary-notes',
+      );
+      final items = parse([
+        link('רש״י', dates: [1075, 1105]),
+        link('רמב״ן', dates: [1246, 1270]),
+        link('רש״י', dates: [1075, 1105], segment: '2'),
+      ]);
+      await tester.pumpWidget(
+        TranslationProvider(
+          child: ProviderScope(
+            overrides: [
+              database.overrideWith((_) => db),
+              catalog.overrideWith((_) async => []),
+              passage('Genesis 1').overrideWith(
+                (_) async => Passage(
+                  'Genesis 1',
+                  [],
+                  ['טקסט לדוגמה'],
+                  '',
+                  null,
+                  null,
+                  'בראשית א׳',
+                  false,
+                  '',
+                ),
+              ),
+              commentaries('Genesis 1:1').overrideWith((_) async => items),
+            ],
+            child: MaterialApp(
+              theme: appTheme(Brightness.dark),
+              locale: const Locale('he'),
+              supportedLocales: AppLocaleUtils.supportedLocales,
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
+              home: const ReaderPage(reference: 'Genesis 1'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('טקסט לדוגמה'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('choose-commentator')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('edit-commentator-pins')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('commentator-era-RI')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ListTile>(
+              find.byKey(const ValueKey('commentator-row-רש״י')),
+            )
+            .selectedTileColor!
+            .computeLuminance(),
+        lessThan(.2),
+      );
+      await tester.tap(find.byKey(const ValueKey('pin-commentator-רמב״ן')));
+      await tester.pumpAndSettle();
+      expect(
+        await tester.runAsync(
+          () => journal.record('commentator/רמב״ן').exists(db),
+        ),
+        isTrue,
+      );
+      await tester.tap(find.byKey(const ValueKey('edit-commentator-pins')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('commentator-row-רמב״ן')));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ChoiceChip, 'רמב״ן'), findsOneWidget);
+      expect(find.text('פירוש רמב״ן 1'), findsOneWidget);
+      expect(
+        find.widgetWithText(OutlinedButton, t.save).hitTestable(),
+        findsOneWidget,
+      );
+      // The pinned row stays available without reopening the picker.
+      await tester.tap(find.byKey(const ValueKey('previous-commentator')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, 'רמב״ן'));
+      await tester.pumpAndSettle();
+      expect(find.text('פירוש רמב״ן 1'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('commentary-note-רמב״ן on Genesis 1:1:1')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(t.newNote), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('note-input')),
+        'הערה על הרמב״ן',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, t.saveNote));
+      await tester.pumpAndSettle();
+      final notes = await tester.runAsync(() => journal.find(db));
+      final noteRow = notes!.singleWhere(
+        (row) => row.value['kind'] == 'annotation',
+      );
+      final note = noteRow.value;
+      expect(note['source'], 'רמב״ן on Genesis 1:1:1');
+      expect(note['note'], 'הערה על הרמב״ן');
+      expect(note['excerpt'], 'פירוש רמב״ן 1');
+      expect(note['ref'], 'Genesis 1');
+      expect(annotationCommentary(note)?.title, 'רמב״ן on Genesis 1:1:1');
+      await tester.tap(find.byTooltip(t.close));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(t.myNotes));
+      await tester.pumpAndSettle();
+      expect(find.text('הערה על הרמב״ן'), findsOneWidget);
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(t.edit));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('note-input')),
+        'הערה מעודכנת על הרמב״ן',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, t.saveNote));
+      await tester.pumpAndSettle();
+      final updated = await tester.runAsync(
+        () => journal.record(noteRow.key).get(db),
+      );
+      expect(updated?['note'], 'הערה מעודכנת על הרמב״ן');
+      expect(updated?['source'], 'רמב״ן on Genesis 1:1:1');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('translations omit English and related loading stays compact', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final db = await newDatabaseFactoryMemory().openDatabase('translations');
+    final response = Completer<Map>();
+    addTearDown(() {
+      if (!response.isCompleted) response.complete({'links': [], 'topics': []});
+    });
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: ProviderScope(
+          overrides: [
+            database.overrideWith((_) => db),
+            catalog.overrideWith((_) async => []),
+            passage('Genesis 1').overrideWith(
+              (_) async => Passage(
+                'Genesis 1',
+                ['After two years, Pharaoh dreamed…'],
+                ['טקסט לדוגמה'],
+                '',
+                null,
+                null,
+                'בראשית א׳',
+                false,
+                '',
+              ),
+            ),
+            commentaries('Genesis 1:1').overrideWith((_) async => []),
+            related('Genesis 1:1').overrideWith((_) => response.future),
+          ],
+          child: MaterialApp(
+            theme: appTheme(Brightness.dark),
+            locale: const Locale('he'),
+            supportedLocales: AppLocaleUtils.supportedLocales,
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            home: const ReaderPage(reference: 'Genesis 1'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('טקסט לדוגמה'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.sources));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final loader = find.byType(CircularProgressIndicator);
+    expect(loader, findsOneWidget);
+    expect(tester.getSize(loader), const Size(28, 28));
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(LinearProgressIndicator),
+      ),
+      findsNothing,
+    );
+    expect(
+      tester.widget<CircularProgressIndicator>(loader).semanticsLabel,
+      'טוען…',
+    );
+    response.complete({
+      'links': [
+        {
+          'category': 'Targum',
+          'type': 'targum',
+          'sourceRef': 'Onkelos Genesis 1:1',
+          'sourceHeRef': 'תרגום אונקלוס על בראשית א׳:א׳',
+        },
+        {
+          'category': 'Midrash',
+          'sourceRef': 'Bereshit Rabbah 1:1',
+          'sourceHeRef': 'בראשית רבה א׳:א׳',
+        },
+      ],
+      'topics': [],
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('תרגומים'));
+    await tester.pumpAndSettle();
+    expect(find.text('תרגום אונקלוס על בראשית א׳:א׳'), findsOneWidget);
+    expect(find.text('בראשית רבה א׳:א׳'), findsNothing);
+    expect(find.textContaining('After two years'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a Hebrew source opens its own commentary', (tester) async {
     final db = await databaseFactoryMemory.openDatabase('commentary');
     final text = Passage(

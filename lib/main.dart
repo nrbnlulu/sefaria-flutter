@@ -21,6 +21,7 @@ part 'discovery.dart';
 part 'book_lookup.dart';
 part 'home.dart';
 part 'reader.dart';
+part 'commentary.dart';
 part 'personal.dart';
 part 'notes.dart';
 part 'appearance.dart';
@@ -126,54 +127,73 @@ Widget choices(List<String> labels, int selected, ValueChanged<int> change) =>
         ),
       ),
     );
-Widget textTabs(List<String> labels, int selected, ValueChanged<int> change) =>
-    Builder(
-      builder: (c) => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            for (var i = 0; i < labels.length; i++)
-              Semantics(
-                selected: selected == i,
-                button: true,
-                child: InkWell(
-                  onTap: () => change(i),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(
-                          color: tone(c, selected == i ? navy : line),
-                          width: selected == i ? 3 : 1,
-                        ),
-                      ),
-                    ),
-                    child: Text(
-                      labels[i],
-                      style: TextStyle(
-                        color: tone(c, selected == i ? navy : ink),
-                        fontWeight: selected == i
-                            ? FontWeight.bold
-                            : FontWeight.normal,
-                      ),
-                    ),
+Widget textTabs(
+  List<String> labels,
+  int selected,
+  ValueChanged<int> change, {
+  bool stretch = false,
+}) => Builder(
+  builder: (c) {
+    final tabs = <Widget>[
+      for (var i = 0; i < labels.length; i++)
+        Semantics(
+          selected: selected == i,
+          button: true,
+          child: InkWell(
+            onTap: () => change(i),
+            child: Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: stretch ? 4 : 12,
+                vertical: 10,
+              ),
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(
+                    color: tone(c, selected == i ? navy : line),
+                    width: selected == i ? 3 : 1,
                   ),
                 ),
               ),
-          ],
+              child: Text(
+                labels[i],
+                textAlign: stretch ? TextAlign.center : null,
+                maxLines: stretch ? 1 : null,
+                overflow: stretch ? TextOverflow.ellipsis : null,
+                style: TextStyle(
+                  fontSize: stretch ? 13 : null,
+                  color: tone(c, selected == i ? navy : ink),
+                  fontWeight: selected == i
+                      ? FontWeight.bold
+                      : FontWeight.normal,
+                ),
+              ),
+            ),
+          ),
         ),
-      ),
-    );
+    ];
+    return stretch
+        ? Row(children: [for (final tab in tabs) Expanded(child: tab)])
+        : SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: tabs),
+          );
+  },
+);
 Widget asyncBody<T>(
   AsyncValue<T> value,
   Widget Function(T) data,
   VoidCallback retry,
 ) => value.when(
   data: data,
-  loading: () => const LinearProgressIndicator(),
+  loading: () => Center(
+    child: SizedBox.square(
+      dimension: 28,
+      child: CircularProgressIndicator(
+        strokeWidth: 2,
+        semanticsLabel: t.loading,
+      ),
+    ),
+  ),
   error: (_, _) => ListTile(
     title: Text(t.loadError),
     trailing: TextButton(onPressed: retry, child: Text(t.retry)),
@@ -194,7 +214,11 @@ Widget sheetHeading(BuildContext c, String text) => Padding(
     ],
   ),
 );
-Future<T?> sheet<T>(BuildContext c, Widget child) => showModalBottomSheet<T>(
+Future<T?> sheet<T>(
+  BuildContext c,
+  Widget child, {
+  double heightFactor = .82,
+}) => showModalBottomSheet<T>(
   context: c,
   isScrollControlled: true,
   showDragHandle: true,
@@ -204,7 +228,10 @@ Future<T?> sheet<T>(BuildContext c, Widget child) => showModalBottomSheet<T>(
     padding: EdgeInsets.only(
       bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
     ),
-    child: FractionallySizedBox(heightFactor: .82, child: shell(child)),
+    child: FractionallySizedBox(
+      heightFactor: heightFactor,
+      child: shell(child),
+    ),
   ),
 );
 Future<void> writeLocal(

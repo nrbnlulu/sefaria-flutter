@@ -238,7 +238,57 @@ typedef Commentary = ({
   String author,
   String heAuthor,
   String period,
+  num? periodStart,
 });
+
+// Order authors, not individual comments, so each author's source order stays
+// intact. Unknown dates follow dated authors; ties retain the API's order.
+List<Commentary> commentatorList(List<Commentary> items) {
+  final byAuthor = <String, Commentary>{};
+  for (final item in items) {
+    final year = item.periodStart;
+    final previous = byAuthor[item.author];
+    if (previous == null ||
+        (year != null &&
+            (previous.periodStart == null || year < previous.periodStart!))) {
+      byAuthor[item.author] = item;
+    }
+  }
+  final authors = byAuthor.values.toList();
+  final order = {for (final (i, item) in authors.indexed) item.author: i};
+  return authors..sort((a, b) {
+    final first = a.periodStart, second = b.periodStart;
+    final comparison = first == null
+        ? (second == null ? 0 : 1)
+        : (second == null ? -1 : first.compareTo(second));
+    return comparison == 0
+        ? order[a.author]!.compareTo(order[b.author]!)
+        : comparison;
+  });
+}
+
+List<String> commentaryAuthors(List<Commentary> items) =>
+    commentatorList(items).map((item) => item.author).toList();
+
+// The links API supplies composition dates, rather than author-era metadata.
+// Use those dates to group authors without fetching every author's profile.
+String commentaryEra(num? year) => switch (year) {
+  null => '',
+  < 220 => 'T',
+  < 500 => 'A',
+  < 1000 => 'G',
+  < 1500 => 'RI',
+  < 1800 => 'AH',
+  _ => 'CO',
+};
+
+Map<String, List<String>> commentaryGroups(List<Commentary> items) {
+  final groups = <String, List<String>>{};
+  for (final item in commentatorList(items)) {
+    (groups[commentaryEra(item.periodStart)] ??= []).add(item.author);
+  }
+  return groups;
+}
 
 List<Commentary> parseCommentaries(Uint8List bytes) {
   final links = jsonDecode(utf8.decode(bytes)) as List;
@@ -269,6 +319,16 @@ List<Commentary> parseCommentaries(Uint8List bytes) {
           period: link['compDate'] is List
               ? (link['compDate'] as List).join('–')
               : '',
+          periodStart: link['compDate'] is List
+              ? (link['compDate'] as List)
+                    .whereType<num>()
+                    .where((year) => year.isFinite)
+                    .fold<num?>(null, (earliest, year) {
+                      return earliest == null || year < earliest
+                          ? year
+                          : earliest;
+                    })
+              : null,
         ),
   ];
 }

@@ -80,6 +80,85 @@ void main() {
     },
   );
 
+  test(
+    'commentary annotations retain their own text and source after reopening',
+    () async {
+      final factory = newDatabaseFactoryMemory();
+      var db = await factory.openDatabase('commentary-annotations');
+      const Commentary comment = (
+        title: 'Rashi on Genesis 1:1:2',
+        heTitle: 'רש״י על בראשית א׳:א׳:ב׳',
+        hebrew: 'פירוש על התורה',
+        english: 'A commentary',
+        author: 'Rashi',
+        heAuthor: 'רש״י',
+        period: '1075–1105',
+        periodStart: 1075,
+      );
+      for (final english in [false, true]) {
+        final text = english ? comment.english : comment.hebrew;
+        await saveAnnotation(
+          db,
+          source,
+          0,
+          text: text,
+          note: 'note',
+          color: 2,
+          group: '',
+          start: 0,
+          end: text.length,
+          english: english,
+          commentary: comment,
+        );
+      }
+      await db.close();
+      db = await factory.openDatabase('commentary-annotations');
+      final notes = (await journal.find(db))
+          .where((row) => row.value['kind'] == 'annotation')
+          .toList();
+      expect(notes, hasLength(2));
+      final old = notes.firstWhere((row) => row.value['english'] == false);
+      final restored = annotationCommentary(old.value)!;
+      expect(restored.title, comment.title);
+      expect(restored.hebrew, comment.hebrew);
+      await saveAnnotation(
+        db,
+        source,
+        0,
+        id: old.key,
+        text: restored.hebrew,
+        note: 'edited',
+        color: 3,
+        group: '',
+        start: 0,
+        end: restored.hebrew.length,
+        english: false,
+        commentary: restored,
+      );
+      final edited = (await journal.record(old.key).get(db))!;
+      expect(edited['source'], comment.title);
+      expect(edited['label'], comment.heTitle);
+      expect(edited['note'], 'edited');
+      await expectLater(
+        saveAnnotation(
+          db,
+          source,
+          0,
+          text: source.hebrew.first,
+          note: '',
+          color: 0,
+          group: '',
+          start: 0,
+          end: source.hebrew.first.length,
+          english: false,
+          commentary: comment,
+        ),
+        throwsArgumentError,
+      );
+      await db.close();
+    },
+  );
+
   testWidgets('note editor saves color, collection, edits and deletes', (
     tester,
   ) async {
