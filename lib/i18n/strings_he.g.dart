@@ -42,6 +42,33 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 
 	// Translations
 
+	/// he: '$read מתוך $total פסוקים נקראו'
+	String passagesRead({required Object read, required Object total}) => '${read} מתוך ${total} פסוקים נקראו';
+
+	/// he: 'סמן עד כאן'
+	String get markThrough => 'סמן עד כאן';
+
+	/// he: 'אוטומטי'
+	String get automatic => 'אוטומטי';
+
+	/// he: 'ידני'
+	String get manual => 'ידני';
+
+	/// he: 'אתם בפסוק $verse'
+	String currentPassage({required Object verse}) => 'אתם בפסוק ${verse}';
+
+	/// he: 'פסוק $verse: $state. הקישו לשינוי'
+	String togglePassageRead({required Object verse, required Object state}) => 'פסוק ${verse}: ${state}. הקישו לשינוי';
+
+	/// he: 'נקרא'
+	String get passageRead => 'נקרא';
+
+	/// he: 'טרם נקרא'
+	String get passageUnread => 'טרם נקרא';
+
+	/// he: 'הקישו על הקו כדי לסמן כנקרא או כטרם נקרא'
+	String get markerHint => 'הקישו על הקו כדי לסמן כנקרא או כטרם נקרא';
+
 	/// he: 'קורא ספריא'
 	String get app => 'קורא ספריא';
 
@@ -318,8 +345,8 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	/// he: 'השבוע'
 	String get week => 'השבוע';
 
-	/// he: 'סמן פרק כנקרא כשמגיעים לסופו'
-	String get autoRead => 'סמן פרק כנקרא כשמגיעים לסופו';
+	/// he: 'סימון אוטומטי של פסוקים בזמן גלילה'
+	String get autoRead => 'סימון אוטומטי של פסוקים בזמן גלילה';
 
 	/// he: 'סימון כנקרא'
 	String get markRead => 'סימון כנקרא';
@@ -636,6 +663,15 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 extension on Translations {
 	dynamic _flatMapFunction(String path) {
 		return switch (path) {
+			'passagesRead' => ({required Object read, required Object total}) => '${read} מתוך ${total} פסוקים נקראו',
+			'markThrough' => 'סמן עד כאן',
+			'automatic' => 'אוטומטי',
+			'manual' => 'ידני',
+			'currentPassage' => ({required Object verse}) => 'אתם בפסוק ${verse}',
+			'togglePassageRead' => ({required Object verse, required Object state}) => 'פסוק ${verse}: ${state}. הקישו לשינוי',
+			'passageRead' => 'נקרא',
+			'passageUnread' => 'טרם נקרא',
+			'markerHint' => 'הקישו על הקו כדי לסמן כנקרא או כטרם נקרא',
 			'app' => 'קורא ספריא',
 			'library' => 'ספרייה',
 			'saved' => 'שמורים',
@@ -728,7 +764,7 @@ extension on Translations {
 			'streak' => 'רצף לימוד',
 			'days' => 'ימים',
 			'week' => 'השבוע',
-			'autoRead' => 'סמן פרק כנקרא כשמגיעים לסופו',
+			'autoRead' => 'סימון אוטומטי של פסוקים בזמן גלילה',
 			'markRead' => 'סימון כנקרא',
 			'startPlan' => 'התחל מסלול: תנ״ך בשנה',
 			'plan' => 'תנ״ך בשנה',

@@ -46,6 +46,7 @@ class ReaderPage extends HookConsumerWidget {
     final t = c.t;
     final provider = passage(target.value);
     final result = ref.watch(provider);
+    final study = ref.watch(entries);
     final p = result.value;
     final saved =
         ref.watch(savedRefs).value?.any((r) => r.reference == p?.reference) ??
@@ -180,21 +181,133 @@ class ReaderPage extends HookConsumerWidget {
       body: shell(
         asyncBody(
           result,
-          (data) => _Reading(
-            key: ValueKey(target.value),
-            p: data,
-            initial: target.value == reference ? index : null,
-            lang: lang.value,
-            font: font.value,
-            find: find.value,
-            close: () => find.value = false,
-            go: go,
+          (data) => asyncBody(
+            study,
+            (rows) => _Reading(
+              key: ValueKey(target.value),
+              p: data,
+              initial:
+                  (target.value == reference ? index : null) ??
+                  (data.focus == 0
+                      ? (rows
+                                .where(
+                                  (r) =>
+                                      r['kind'] == 'visit' &&
+                                      r['ref'] == data.reference,
+                                )
+                                .firstOrNull?['index']
+                            as int?)
+                      : null),
+              resume:
+                  (target.value != reference || index == null) &&
+                      data.focus == 0
+                  ? rows
+                        .where(
+                          (r) =>
+                              r['kind'] == 'visit' &&
+                              r['ref'] == data.reference,
+                        )
+                        .firstOrNull
+                  : null,
+              lang: lang.value,
+              font: font.value,
+              find: find.value,
+              close: () => find.value = false,
+              go: go,
+            ),
+            () => ref.invalidate(entries),
           ),
           () => ref.invalidate(provider),
         ),
       ),
     );
   }
+}
+
+class _PassageMargin extends StatelessWidget {
+  const _PassageMargin({
+    required this.index,
+    required this.read,
+    required this.skipped,
+    required this.current,
+    required this.toggle,
+  });
+  final int index;
+  final bool read, skipped, current;
+  final VoidCallback? toggle;
+
+  @override
+  Widget build(BuildContext c) {
+    final label = c.t.togglePassageRead(
+      verse: number(c, index + 1),
+      state: read ? c.t.passageRead : c.t.passageUnread,
+    );
+    return Semantics(
+      identifier: 'passage-margin-$index',
+      button: true,
+      toggled: read,
+      label: label,
+      value: current ? c.t.readingLine : null,
+      child: Tooltip(
+        message: label,
+        child: InkWell(
+          key: ValueKey('passage-margin-$index'),
+          onTap: toggle,
+          child: SizedBox(
+            width: 40,
+            child: Stack(
+              alignment: Alignment.topCenter,
+              children: [
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _MarginPainter(
+                      color: read ? actionColor(c) : tone(c, line),
+                      read: read,
+                      skipped: skipped,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MarginPainter extends CustomPainter {
+  const _MarginPainter({
+    required this.color,
+    required this.read,
+    required this.skipped,
+  });
+  final Color color;
+  final bool read, skipped;
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (skipped) return;
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = read ? 3 : 2
+      ..strokeCap = StrokeCap.round;
+    final x = size.width / 2;
+    if (read) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+    } else {
+      for (var y = 0.0; y < size.height; y += 12) {
+        canvas.drawLine(
+          Offset(x, y),
+          Offset(x, math.min(y + 5, size.height)),
+          paint,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MarginPainter old) =>
+      old.color != color || old.read != read || old.skipped != skipped;
 }
 
 typedef _Match = ({int index, bool english, int start, int end});
@@ -255,6 +368,7 @@ class _Reading extends HookConsumerWidget {
     required this.find,
     required this.close,
     required this.go,
+    required this.resume,
   });
   final Passage p;
   final int? initial;
@@ -263,6 +377,7 @@ class _Reading extends HookConsumerWidget {
   final bool find;
   final VoidCallback close;
   final ValueChanged<String> go;
+  final Json? resume;
   @override
   Widget build(BuildContext c, WidgetRef ref) {
     final t = c.t;
@@ -276,7 +391,8 @@ class _Reading extends HookConsumerWidget {
     final current = useState(start);
     final controller = useMemoized(ItemScrollController.new);
     final positions = useMemoized(ItemPositionsListener.create);
-    final already = useRef(false);
+    final userScrolling = useRef(false);
+    final read = readSegments(records, p.reference, n);
     final input = useTextEditingController();
     final q = useQuery(input);
     final scope = useState(0);
@@ -287,6 +403,133 @@ class _Reading extends HookConsumerWidget {
     final locked = useState<int?>(null);
     final balanced = useState(false);
     final readingLine = useRef(0.0);
+    final viewportHeight = useRef(0.0);
+    final viewport = useMemoized(GlobalKey.new);
+    final textKeys = useMemoized(
+      () => List.generate(n, (_) => [GlobalKey(), GlobalKey()]),
+      [p],
+    );
+    final anchor = useRef<Json?>(resume);
+    final restoring = useRef(false);
+    final restored = useRef(false);
+    final settled = useRef<VoidCallback?>(null);
+    final lastWritten = useRef<String?>(null);
+    final geometry = useRef<Object?>(null);
+
+    RenderEditable? editableAt(int i, bool english) {
+      if (i < 0 || i >= textKeys.length) return null;
+      RenderEditable? found;
+      void visit(RenderObject object) {
+        if (object is RenderEditable) {
+          found = object;
+        } else {
+          object.visitChildren(visit);
+        }
+      }
+
+      final object = textKeys[i][english ? 1 : 0].currentContext
+          ?.findRenderObject();
+      if (object != null) visit(object);
+      return found;
+    }
+
+    void captureAnchor() {
+      if (restoring.value) return;
+      final box = viewport.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return;
+      final y = box
+          .localToGlobal(Offset(0, box.size.height * readingLine.value))
+          .dy;
+      var english = lang == Language.english;
+      var editable = editableAt(current.value, english);
+      // In bilingual mode the reading line can be in either language.
+      final en = editableAt(current.value, true);
+      if (en != null && en.localToGlobal(Offset.zero).dy <= y) {
+        editable = en;
+        english = true;
+      }
+      editable ??= editableAt(current.value, !english);
+      if (editable == null || !editable.hasSize) return;
+      english = editable == en;
+      final point = editable.globalToLocal(
+        Offset(
+          // Hit inside the visual line, not at its bidi boundary. A hit
+          // exactly on the RTL leading edge can have upstream affinity and
+          // resolve to the previous wrapped line.
+          editable.localToGlobal(Offset.zero).dx + editable.size.width / 2,
+          y,
+        ),
+      );
+      final line = editable.getLineAtOffset(
+        editable.getPositionForPoint(
+          editable.localToGlobal(
+            Offset(
+              point.dx,
+              point.dy
+                  .clamp(0, math.max(0, editable.size.height - 1))
+                  .toDouble(),
+            ),
+          ),
+        ),
+      );
+      final text = editable.text?.toPlainText() ?? '';
+      var offset = line.start.clamp(0, text.length);
+      while (offset < text.length && text[offset].trim().isEmpty) {
+        offset++;
+      }
+      anchor.value = {
+        'index': current.value,
+        'wordOffset': offset,
+        'english': english,
+      };
+    }
+
+    void restoreAnchor(Json saved) {
+      if (!controller.isAttached) return;
+      restoring.value = true;
+      final i = (saved['index'] as int? ?? start).clamp(0, n - 1);
+      controller.jumpTo(index: i, alignment: readingLine.value);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!c.mounted) return;
+        final english = saved['english'] == true;
+        final editable = editableAt(i, english);
+        final box = viewport.currentContext?.findRenderObject() as RenderBox?;
+        final ctx = textKeys[i][english ? 1 : 0].currentContext;
+        if (editable != null && box != null && ctx != null) {
+          final offset = (saved['wordOffset'] as int? ?? 0).clamp(
+            0,
+            editable.text?.toPlainText().length ?? 0,
+          );
+          final caret = editable.getLocalRectForCaret(
+            TextPosition(offset: offset),
+          );
+          final targetY = box
+              .localToGlobal(Offset(0, box.size.height * readingLine.value))
+              .dy;
+          final delta = editable.localToGlobal(caret.topLeft).dy - targetY;
+          final scrollable = Scrollable.maybeOf(ctx)?.position;
+          if (scrollable != null) {
+            scrollable.jumpTo(
+              (scrollable.pixels + delta).clamp(
+                scrollable.minScrollExtent,
+                scrollable.maxScrollExtent,
+              ),
+            );
+          }
+        }
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!c.mounted) return;
+          restoring.value = false;
+          restored.value = true;
+          // Keep the canonical word, even if a wider line now starts earlier.
+          // Repeated rotations must not gradually move the saved position back.
+          anchor.value = saved;
+          if (editable == null) captureAnchor();
+          settled.value?.call();
+        });
+      });
+    }
+
     final selection =
         useState<
           ({
@@ -336,9 +579,29 @@ class _Reading extends HookConsumerWidget {
       if (n == 0) return null;
       Timer? timer;
       final storage = db;
-      void persist() {
-        if (storage == null || !journalState.hasValue) return;
-        recordVisit(storage, p, current.value).catchError((Object error) {
+      void persist({bool capture = false}) {
+        if (storage == null ||
+            !journalState.hasValue ||
+            !restored.value ||
+            restoring.value) {
+          return;
+        }
+        if (capture) captureAnchor();
+        final saved = anchor.value;
+        final signature =
+            '${current.value}/${saved?['wordOffset']}/${saved?['english']}';
+        if (lastWritten.value == signature) return;
+        lastWritten.value = signature;
+        recordVisit(
+          storage,
+          p,
+          current.value,
+          wordOffset: saved?['index'] == current.value
+              ? (saved?['wordOffset'] as int?)
+              : null,
+          english: saved?['english'] == true,
+        ).catchError((Object error) {
+          lastWritten.value = null;
           if (c.mounted) {
             ScaffoldMessenger.of(c)
                 .showSnackBar(SnackBar(content: Text(t.saveError)));
@@ -347,6 +610,7 @@ class _Reading extends HookConsumerWidget {
       }
 
       void update() {
+        if (restoring.value) return;
         final visible =
             positions.itemPositions.value
                 .where((v) => v.itemTrailingEdge > 0 && v.itemLeadingEdge < 1)
@@ -356,32 +620,50 @@ class _Reading extends HookConsumerWidget {
         final i = readingLineIndex(visible, n, readingLine.value);
         if (i == null) return;
         if (current.value != i) {
+          final previous = current.value;
           current.value = i;
+          if (auto && !find && userScrolling.value && i > previous) {
+            writeLocal(
+              c,
+              ref,
+              (db) => setSegmentsRead(
+                db,
+                p,
+                List.generate(i - previous, (j) => previous + j),
+                true,
+              ),
+            );
+          }
           timer?.cancel();
           timer = Timer(const Duration(milliseconds: 400), persist);
         }
-        if (auto &&
-            db != null &&
-            !already.value &&
-            visible.any((v) => v.index == n && v.itemLeadingEdge < 1)) {
-          already.value = true;
-          writeLocal(c, ref, (db) => finishSection(db, p));
+        if (userScrolling.value || anchor.value?['index'] != i) captureAnchor();
+        if (userScrolling.value) {
+          timer?.cancel();
+          timer = Timer(const Duration(milliseconds: 400), persist);
         }
       }
 
-      persist();
+      settled.value = () {
+        update();
+        persist();
+      };
+      final lifecycle = AppLifecycleListener(
+        onPause: persist,
+        onInactive: persist,
+      );
       positions.itemPositions.addListener(update);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (c.mounted) update();
       });
       return () {
         positions.itemPositions.removeListener(update);
-        if (timer?.isActive == true) {
-          timer!.cancel();
-          persist();
-        }
+        lifecycle.dispose();
+        timer?.cancel();
+        persist(capture: false);
+        settled.value = null;
       };
-    }, [db, auto, p, journalState.hasValue]);
+    }, [db, auto, p, journalState.hasValue, find]);
     void move(int delta) {
       if (matches.isEmpty) return;
       cursor.value = (cursor.value + delta) % matches.length;
@@ -390,6 +672,11 @@ class _Reading extends HookConsumerWidget {
 
     void commentary(int i) {
       current.value = i;
+      anchor.value = {
+        'index': i,
+        'wordOffset': 0,
+        'english': lang == Language.english,
+      };
       if (connections.value) return;
       connections.value = true;
       locked.value = null;
@@ -401,385 +688,465 @@ class _Reading extends HookConsumerWidget {
     final selected = matches.isEmpty
         ? null
         : matches[cursor.value.clamp(0, matches.length - 1)];
-    final readCount = byKind(
-      records,
-      'read',
-    ).where((r) => r['book'] == p.bookKey).length;
-    final chapter = p.reference.startsWith('${p.bookKey} ')
-        ? int.tryParse(p.reference.substring(p.bookKey.length + 1))
-        : null;
-    final bookFraction = p.chapterCount > 0
-        ? ((chapter ?? readCount) / p.chapterCount).clamp(0, 1).toDouble()
-        : 0.0;
     Widget article() => Stack(
+      key: viewport,
       children: [
-        ScrollablePositionedList.builder(
-          key: const ValueKey('reader-scroll'),
-          itemScrollController: controller,
-          itemPositionsListener: positions,
-          initialScrollIndex: current.value,
-          padding: inset,
-          itemCount: n + 1,
-          itemBuilder: (_, i) {
-            if (i == n) {
-              return Column(
-                children: [
-                  if (n == 0 ||
-                      lang == Language.hebrew &&
-                          p.hebrew.every((s) => s.isEmpty) ||
-                      lang == Language.english &&
-                          p.english.every((s) => s.isEmpty))
-                    empty(t.missing),
-                  Text(
-                    [
-                      t.source,
-                      he(c) ? p.heVersions : p.versions,
-                    ].where((s) => s.isNotEmpty).join(' · '),
-                  ),
-                  Wrap(
-                    children: [
-                      if (p.previous != null)
-                        TextButton(
-                          onPressed: () => go(p.previous!),
-                          child: Text(t.previous),
-                        ),
-                      if (n > 0)
-                        TextButton.icon(
-                          onPressed: () =>
-                              writeLocal(c, ref, (d) => finishSection(d, p)),
-                          icon: const Icon(Icons.done),
-                          label: Text(t.markRead),
-                        ),
-                      if (p.next != null)
-                        TextButton(
-                          onPressed: () => go(p.next!),
-                          child: Text(t.next),
-                        ),
-                    ],
-                  ),
-                ],
-              );
+        NotificationListener<ScrollNotification>(
+          onNotification: (notification) {
+            if (notification.depth != 0) return false;
+            if (notification is ScrollStartNotification &&
+                notification.dragDetails != null) {
+              userScrolling.value = true;
             }
-            Widget passageText(String s, bool en) {
-              final spans = <InlineSpan>[];
-              final highlights = byKind(records, 'annotation')
-                  .where(
-                    (r) =>
-                        r['ref'] == p.reference &&
-                        r['index'] == i &&
-                        (r['english'] == true) == en &&
-                        r['start'] is int &&
-                        r['end'] is int &&
-                        (r['start'] as int) >= 0 &&
-                        (r['end'] as int) <= s.length &&
-                        (r['end'] as int) > (r['start'] as int) &&
-                        s.substring(r['start'] as int, r['end'] as int) ==
-                            r['excerpt'],
-                  )
-                  .toList();
-              final found = matches
-                  .where((m) => m.index == i && m.english == en)
-                  .toList();
-              final boundaries = <int>{
-                0,
-                s.length,
-                for (final r in highlights) ...[
-                  r['start'] as int,
-                  r['end'] as int,
-                ],
-                for (final m in found) ...[m.start, m.end],
-              }.toList()..sort();
-              for (var b = 0; b < boundaries.length - 1; b++) {
-                final start = boundaries[b], end = boundaries[b + 1];
-                final mark = highlights
+            if (notification is UserScrollNotification &&
+                notification.direction != ScrollDirection.idle) {
+              userScrolling.value = true;
+            }
+            if (notification is ScrollEndNotification) {
+              if (userScrolling.value &&
+                  auto &&
+                  !find &&
+                  n > 0 &&
+                  notification.metrics.extentAfter <= 1) {
+                writeLocal(
+                  c,
+                  ref,
+                  (db) => setSegmentsRead(db, p, [n - 1], true),
+                );
+              }
+              // ItemPositionsListener reports after layout, which can be
+              // later than ScrollEnd for a short drag or wheel tick.
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!c.mounted) return;
+                settled.value?.call();
+                userScrolling.value = false;
+              });
+            }
+            return false;
+          },
+          child: ScrollablePositionedList.builder(
+            key: const ValueKey('reader-scroll'),
+            itemScrollController: controller,
+            itemPositionsListener: positions,
+            initialScrollIndex: current.value,
+            initialAlignment: 0,
+            padding: inset,
+            itemCount: n + 1,
+            itemBuilder: (_, i) {
+              if (i == n) {
+                return Column(
+                  children: [
+                    if (n == 0 ||
+                        lang == Language.hebrew &&
+                            p.hebrew.every((s) => s.isEmpty) ||
+                        lang == Language.english &&
+                            p.english.every((s) => s.isEmpty))
+                      empty(t.missing),
+                    Text(
+                      [
+                        t.source,
+                        he(c) ? p.heVersions : p.versions,
+                      ].where((s) => s.isNotEmpty).join(' · '),
+                    ),
+                    Wrap(
+                      children: [
+                        if (p.previous != null)
+                          TextButton(
+                            onPressed: () => go(p.previous!),
+                            child: Text(t.previous),
+                          ),
+                        if (n > 0)
+                          TextButton.icon(
+                            onPressed: () =>
+                                writeLocal(c, ref, (d) => finishSection(d, p)),
+                            icon: const Icon(Icons.done),
+                            label: Text(t.markRead),
+                          ),
+                        if (p.next != null)
+                          TextButton(
+                            onPressed: () => go(p.next!),
+                            child: Text(t.next),
+                          ),
+                      ],
+                    ),
+                  ],
+                );
+              }
+              Widget passageText(String s, bool en) {
+                final spans = <InlineSpan>[];
+                final highlights = byKind(records, 'annotation')
                     .where(
                       (r) =>
-                          (r['start'] as int) <= start &&
-                          (r['end'] as int) >= end,
+                          r['ref'] == p.reference &&
+                          r['index'] == i &&
+                          (r['english'] == true) == en &&
+                          r['start'] is int &&
+                          r['end'] is int &&
+                          (r['start'] as int) >= 0 &&
+                          (r['end'] as int) <= s.length &&
+                          (r['end'] as int) > (r['start'] as int) &&
+                          s.substring(r['start'] as int, r['end'] as int) ==
+                              r['excerpt'],
                     )
-                    .firstOrNull;
-                final match = found
-                    .where((m) => m.start <= start && m.end >= end)
-                    .firstOrNull;
-                spans.add(
-                  TextSpan(
-                    text: s.substring(start, end),
-                    style: TextStyle(
-                      backgroundColor: match != null
-                          ? (match == selected
-                                ? const Color(0xffe6ad40)
-                                : const Color(0xfff5e1a3))
-                          : mark == null
-                          ? null
-                          : tone(c, _noteTints[_noteColor(mark)]),
-                      color: match != null
-                          ? ink
-                          : mark != null
-                          ? tone(c, ink)
-                          : null,
+                    .toList();
+                final found = matches
+                    .where((m) => m.index == i && m.english == en)
+                    .toList();
+                final boundaries = <int>{
+                  0,
+                  s.length,
+                  for (final r in highlights) ...[
+                    r['start'] as int,
+                    r['end'] as int,
+                  ],
+                  for (final m in found) ...[m.start, m.end],
+                }.toList()..sort();
+                for (var b = 0; b < boundaries.length - 1; b++) {
+                  final start = boundaries[b], end = boundaries[b + 1];
+                  final mark = highlights
+                      .where(
+                        (r) =>
+                            (r['start'] as int) <= start &&
+                            (r['end'] as int) >= end,
+                      )
+                      .firstOrNull;
+                  final match = found
+                      .where((m) => m.start <= start && m.end >= end)
+                      .firstOrNull;
+                  spans.add(
+                    TextSpan(
+                      text: s.substring(start, end),
+                      style: TextStyle(
+                        backgroundColor: match != null
+                            ? (match == selected
+                                  ? const Color(0xffe6ad40)
+                                  : const Color(0xfff5e1a3))
+                            : mark == null
+                            ? null
+                            : tone(c, _noteTints[_noteColor(mark)]),
+                        color: match != null
+                            ? ink
+                            : mark != null
+                            ? tone(c, ink)
+                            : null,
+                      ),
                     ),
+                  );
+                }
+                return KeyedSubtree(
+                  key: textKeys[i][en ? 1 : 0],
+                  child: SelectableText.rich(
+                    TextSpan(children: spans),
+                    key: ValueKey('verse-$i-$en-${selectionEpoch.value}'),
+                    textDirection: en ? TextDirection.ltr : TextDirection.rtl,
+                    style: TextStyle(
+                      color: read.contains(i)
+                          ? Theme.of(c).colorScheme.onSurface
+                                .withValues(alpha: .64)
+                          : null,
+                      fontFamily: en ? 'Source Serif' : hebrewFont(s),
+                      fontSize: en ? font * .82 : font,
+                      height: 1.55,
+                    ),
+                    onTap: () => commentary(i),
+                    onSelectionChanged: (range, cause) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (!c.mounted) return;
+                        if (!range.isValid || range.isCollapsed) {
+                          if (selection.value?.index == i &&
+                              selection.value?.english == en) {
+                            selection.value = null;
+                          }
+                          return;
+                        }
+                        selection.value = (
+                          text: range.textInside(s),
+                          source: he(c)
+                              ? '${p.heReference}:${number(c, i + 1)}'
+                              : p.segmentRef(i),
+                          index: i,
+                          start: range.start,
+                          end: range.end,
+                          english: en,
+                          clear: () {
+                            selection.value = null;
+                            selectionEpoch.value++;
+                          },
+                        );
+                      });
+                    },
+                    contextMenuBuilder: (ctx, editable) {
+                      final range = editable.textEditingValue.selection;
+                      if (!range.isValid || range.isCollapsed) {
+                        return const SizedBox.shrink();
+                      }
+                      final text = range.textInside(s);
+                      void clear() {
+                        editable.hideToolbar();
+                        editable.userUpdateTextEditingValue(
+                          editable.textEditingValue.copyWith(
+                            selection: TextSelection.collapsed(
+                              offset: range.end,
+                            ),
+                          ),
+                          SelectionChangedCause.toolbar,
+                        );
+                        selection.value = null;
+                      }
+
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (c.mounted && selection.value?.text != text) {
+                          selection.value = (
+                            text: text,
+                            index: i,
+                            start: range.start,
+                            end: range.end,
+                            english: en,
+                            source: he(c)
+                                ? '${p.heReference}:${number(c, i + 1)}'
+                                : p.segmentRef(i),
+                            clear: clear,
+                          );
+                        }
+                      });
+                      return Theme(
+                        data: Theme.of(ctx).copyWith(
+                          colorScheme: Theme.of(ctx).colorScheme.copyWith(
+                            surface: actionColor(ctx),
+                            onSurface: Colors.white,
+                          ),
+                        ),
+                        child: AdaptiveTextSelectionToolbar.buttonItems(
+                          anchors: editable.contextMenuAnchors,
+                          buttonItems: [
+                            ContextMenuButtonItem(
+                              label: t.selectionNote,
+                              onPressed: () {
+                                clear();
+                                editAnnotation(
+                                  c,
+                                  ref,
+                                  p,
+                                  i,
+                                  text: text,
+                                  start: range.start,
+                                  end: range.end,
+                                  english: en,
+                                );
+                              },
+                            ),
+                            ContextMenuButtonItem(
+                              label: t.highlight,
+                              onPressed: () {
+                                clear();
+                                writeLocal(
+                                  c,
+                                  ref,
+                                  (db) => saveAnnotation(
+                                    db,
+                                    p,
+                                    i,
+                                    text: text,
+                                    note: '',
+                                    color: 0,
+                                    group: '',
+                                    start: range.start,
+                                    end: range.end,
+                                    english: en,
+                                  ),
+                                );
+                              },
+                            ),
+                            ContextMenuButtonItem(
+                              label: t.commentaries,
+                              onPressed: () {
+                                clear();
+                                commentary(i);
+                              },
+                            ),
+                            ContextMenuButtonItem(
+                              label: t.copyText,
+                              onPressed: () {
+                                Clipboard.setData(ClipboardData(text: text));
+                                clear();
+                              },
+                            ),
+                            ContextMenuButtonItem(
+                              label: t.shareText,
+                              onPressed: () async {
+                                final box =
+                                    ctx.findRenderObject() as RenderBox?;
+                                final origin = box == null
+                                    ? null
+                                    : box.localToGlobal(Offset.zero) & box.size;
+                                clear();
+                                try {
+                                  await SharePlus.instance.share(
+                                    ShareParams(
+                                      text:
+                                          '$text\n${p.segmentRef(i)}\nhttps://www.sefaria.org/${Uri.encodeComponent(p.segmentRef(i).replaceAll(' ', '_'))}',
+                                      sharePositionOrigin: origin,
+                                    ),
+                                  );
+                                } catch (_) {
+                                  if (c.mounted) {
+                                    ScaffoldMessenger.of(c).showSnackBar(
+                                      SnackBar(content: Text(t.saveError)),
+                                    );
+                                  }
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                 );
               }
-              return SelectableText.rich(
-                TextSpan(children: spans),
-                key: ValueKey('verse-$i-$en-${selectionEpoch.value}'),
-                textDirection: en ? TextDirection.ltr : TextDirection.rtl,
-                style: TextStyle(
-                  fontFamily: en ? 'Source Serif' : hebrewFont(s),
-                  fontSize: en ? font * .82 : font,
-                  height: 1.55,
+
+              return Container(
+                key: ValueKey('passage-$i'),
+                decoration: BoxDecoration(
+                  color: !connections.value
+                      ? null
+                      : locked.value == i
+                      ? tone(c, const Color(0xfff1ebdd))
+                      : current.value == i
+                      ? tone(c, const Color(0xffe3e8ee))
+                      : null,
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                onTap: () => commentary(i),
-                onSelectionChanged: (range, cause) {
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (!c.mounted) return;
-                    if (!range.isValid || range.isCollapsed) {
-                      if (selection.value?.index == i &&
-                          selection.value?.english == en) {
-                        selection.value = null;
-                      }
-                      return;
-                    }
-                    selection.value = (
-                      text: range.textInside(s),
-                      source: he(c)
-                          ? '${p.heReference}:${number(c, i + 1)}'
-                          : p.segmentRef(i),
-                      index: i,
-                      start: range.start,
-                      end: range.end,
-                      english: en,
-                      clear: () {
-                        selection.value = null;
-                        selectionEpoch.value++;
-                      },
-                    );
-                  });
-                },
-                contextMenuBuilder: (ctx, editable) {
-                  final range = editable.textEditingValue.selection;
-                  if (!range.isValid || range.isCollapsed) {
-                    return const SizedBox.shrink();
-                  }
-                  final text = range.textInside(s);
-                  void clear() {
-                    editable.hideToolbar();
-                    editable.userUpdateTextEditingValue(
-                      editable.textEditingValue.copyWith(
-                        selection: TextSelection.collapsed(offset: range.end),
-                      ),
-                      SelectionChangedCause.toolbar,
-                    );
-                    selection.value = null;
-                  }
-
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (c.mounted && selection.value?.text != text) {
-                      selection.value = (
-                        text: text,
-                        index: i,
-                        start: range.start,
-                        end: range.end,
-                        english: en,
-                        source: he(c)
-                            ? '${p.heReference}:${number(c, i + 1)}'
-                            : p.segmentRef(i),
-                        clear: clear,
-                      );
-                    }
-                  });
-                  return Theme(
-                    data: Theme.of(ctx).copyWith(
-                      colorScheme: Theme.of(ctx).colorScheme.copyWith(
-                        surface: actionColor(ctx),
-                        onSurface: Colors.white,
-                      ),
-                    ),
-                    child: AdaptiveTextSelectionToolbar.buttonItems(
-                      anchors: editable.contextMenuAnchors,
-                      buttonItems: [
-                        ContextMenuButtonItem(
-                          label: t.selectionNote,
-                          onPressed: () {
-                            clear();
-                            editAnnotation(
-                              c,
-                              ref,
-                              p,
-                              i,
-                              text: text,
-                              start: range.start,
-                              end: range.end,
-                              english: en,
-                            );
-                          },
-                        ),
-                        ContextMenuButtonItem(
-                          label: t.highlight,
-                          onPressed: () {
-                            clear();
-                            writeLocal(
-                              c,
-                              ref,
-                              (db) => saveAnnotation(
-                                db,
-                                p,
-                                i,
-                                text: text,
-                                note: '',
-                                color: 0,
-                                group: '',
-                                start: range.start,
-                                end: range.end,
-                                english: en,
-                              ),
-                            );
-                          },
-                        ),
-                        ContextMenuButtonItem(
-                          label: t.commentaries,
-                          onPressed: () {
-                            clear();
-                            commentary(i);
-                          },
-                        ),
-                        ContextMenuButtonItem(
-                          label: t.copyText,
-                          onPressed: () {
-                            Clipboard.setData(ClipboardData(text: text));
-                            clear();
-                          },
-                        ),
-                        ContextMenuButtonItem(
-                          label: t.shareText,
-                          onPressed: () async {
-                            final box = ctx.findRenderObject() as RenderBox?;
-                            final origin = box == null
-                                ? null
-                                : box.localToGlobal(Offset.zero) & box.size;
-                            clear();
-                            try {
-                              await SharePlus.instance.share(
-                                ShareParams(
-                                  text:
-                                      '$text\n${p.segmentRef(i)}\nhttps://www.sefaria.org/${Uri.encodeComponent(p.segmentRef(i).replaceAll(' ', '_'))}',
-                                  sharePositionOrigin: origin,
-                                ),
-                              );
-                            } catch (_) {
-                              if (c.mounted) {
-                                ScaffoldMessenger.of(c).showSnackBar(
-                                  SnackBar(content: Text(t.saveError)),
-                                );
-                              }
-                            }
-                          },
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              );
-            }
-
-            return Container(
-              key: ValueKey('passage-$i'),
-              margin: const EdgeInsets.only(bottom: 12),
-              decoration: BoxDecoration(
-                color: !connections.value
-                    ? null
-                    : locked.value == i
-                    ? tone(c, const Color(0xfff1ebdd))
-                    : current.value == i
-                    ? tone(c, const Color(0xffe3e8ee))
-                    : null,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      _PassageMargin(
+                        index: i,
+                        read: read.contains(i),
+                        skipped: !read.contains(i) && read.any((v) => v > i),
+                        current: current.value == i,
+                        toggle: db == null
+                            ? null
+                            : () => writeLocal(
+                                c,
+                                ref,
+                                (db) => setSegmentsRead(db, p, [i], null),
+                              ),
+                      ),
                       Expanded(
-                        child: Text(
-                          number(c, i + 1),
-                          style: TextStyle(
-                            color: tone(c, amber),
-                            fontWeight: FontWeight.bold,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    number(c, i + 1),
+                                    style: TextStyle(
+                                      color: tone(c, amber),
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  tooltip: t.newNote,
+                                  onPressed: () {
+                                    final en =
+                                        lang == Language.english ||
+                                        (i >= p.hebrew.length ||
+                                            p.hebrew[i].isEmpty);
+                                    final text = en
+                                        ? (i < p.english.length
+                                              ? p.english[i]
+                                              : '')
+                                        : p.hebrew[i];
+                                    if (text.isNotEmpty) {
+                                      editAnnotation(
+                                        c,
+                                        ref,
+                                        p,
+                                        i,
+                                        text: text,
+                                        start: 0,
+                                        end: text.length,
+                                        english: en,
+                                      );
+                                    }
+                                  },
+                                  icon: Icon(
+                                    byKind(records, 'annotation').any(
+                                          (r) =>
+                                              r['ref'] == p.reference &&
+                                              r['index'] == i,
+                                        )
+                                        ? Icons.mode_comment
+                                        : Icons.mode_comment_outlined,
+                                    size: 18,
+                                  ),
+                                ),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  tooltip: t.bookmarkSource,
+                                  onPressed: () => editMark(c, ref, p, i),
+                                  icon: const Icon(
+                                    Icons.bookmark_add_outlined,
+                                    size: 18,
+                                  ),
+                                ),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  tooltip: t.commentaries,
+                                  onPressed: () => commentary(i),
+                                  icon: const Icon(
+                                    Icons.forum_outlined,
+                                    size: 18,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if ((lang != Language.english || find) &&
+                                i < p.hebrew.length)
+                              passageText(p.hebrew[i], false),
+                            if ((lang != Language.hebrew ||
+                                    find && include.value) &&
+                                i < p.english.length)
+                              passageText(p.english[i], true),
+                            const SizedBox(height: 12),
+                          ],
                         ),
-                      ),
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        tooltip: t.newNote,
-                        onPressed: () {
-                          final en =
-                              lang == Language.english ||
-                              (i >= p.hebrew.length || p.hebrew[i].isEmpty);
-                          final text = en
-                              ? (i < p.english.length ? p.english[i] : '')
-                              : p.hebrew[i];
-                          if (text.isNotEmpty) {
-                            editAnnotation(
-                              c,
-                              ref,
-                              p,
-                              i,
-                              text: text,
-                              start: 0,
-                              end: text.length,
-                              english: en,
-                            );
-                          }
-                        },
-                        icon: Icon(
-                          byKind(records, 'annotation').any(
-                                (r) =>
-                                    r['ref'] == p.reference && r['index'] == i,
-                              )
-                              ? Icons.mode_comment
-                              : Icons.mode_comment_outlined,
-                          size: 18,
-                        ),
-                      ),
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        tooltip: t.bookmarkSource,
-                        onPressed: () => editMark(c, ref, p, i),
-                        icon: const Icon(Icons.bookmark_add_outlined, size: 18),
-                      ),
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        tooltip: t.commentaries,
-                        onPressed: () => commentary(i),
-                        icon: const Icon(Icons.forum_outlined, size: 18),
                       ),
                     ],
                   ),
-                  if ((lang != Language.english || find) && i < p.hebrew.length)
-                    passageText(p.hebrew[i], false),
-                  if ((lang != Language.hebrew || find && include.value) &&
-                      i < p.english.length)
-                    passageText(p.english[i], true),
-                ],
-              ),
-            );
-          },
+                ),
+              );
+            },
+          ),
         ),
-        if (connections.value)
+        if (n > 0)
           PositionedDirectional(
-            top: 56,
-            start: 0,
-            child: Tooltip(
-              message: t.readingLine,
+            start: 29,
+            top: readingLine.value * viewportHeight.value - 11,
+            child: IgnorePointer(
               child: Container(
                 key: const ValueKey('reading-line'),
-                width: 5,
-                height: 40,
+                width: 22,
+                height: 22,
                 decoration: BoxDecoration(
                   color: tone(c, amber),
-                  borderRadius: BorderRadius.circular(3),
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: tone(c, amber).withValues(alpha: .18),
+                      spreadRadius: 4,
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.expand_more,
+                  size: 18,
+                  color: Colors.white,
                 ),
               ),
             ),
@@ -788,6 +1155,28 @@ class _Reading extends HookConsumerWidget {
     );
     return Column(
       children: [
+        if (n > 0) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: InkWell(
+              onTap: () {
+                ref.read(_destination.notifier).select(4);
+                Navigator.popUntil(c, (r) => r.isFirst);
+              },
+              child: Text(
+                t.passagesRead(read: read.length, total: n),
+                key: const ValueKey('chapter-read-count'),
+              ),
+            ),
+          ),
+          LinearProgressIndicator(
+            key: const ValueKey('chapter-coverage'),
+            value: read.length / n,
+            minHeight: 3,
+            color: actionColor(c),
+            semanticsLabel: t.passagesRead(read: read.length, total: n),
+          ),
+        ],
         if (find)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -875,9 +1264,33 @@ class _Reading extends HookConsumerWidget {
                     final textHeight = !connections.value || horizontal
                         ? bounds.maxHeight
                         : bounds.maxHeight * textFlex / (textFlex + panelFlex);
-                    readingLine.value = connections.value
-                        ? math.min(76.0, textHeight * .4) / textHeight
-                        : 0;
+                    readingLine.value =
+                        math.min(76.0, textHeight * .4) / textHeight;
+                    viewportHeight.value = textHeight;
+                    final size = (
+                      bounds.maxWidth,
+                      bounds.maxHeight,
+                      font,
+                      lang,
+                      connections.value,
+                      balanced.value,
+                    );
+                    if (geometry.value != size && n > 0) {
+                      geometry.value = size;
+                      final saved = anchor.value;
+                      restoring.value = true;
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (!c.mounted) return;
+                        if (saved?['wordOffset'] is int) {
+                          restoreAnchor(saved!);
+                        } else {
+                          restoring.value = false;
+                          restored.value = true;
+                          captureAnchor();
+                          settled.value?.call();
+                        }
+                      });
+                    }
                     return Flex(
                       direction: horizontal ? Axis.horizontal : Axis.vertical,
                       children: [
@@ -914,6 +1327,60 @@ class _Reading extends HookConsumerWidget {
                   },
                 ),
         ),
+        if (n > 0)
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        t.currentPassage(verse: number(c, current.value + 1)),
+                        key: const ValueKey('current-passage'),
+                      ),
+                      FilledButton(
+                        key: const ValueKey('mark-through'),
+                        onPressed: db == null
+                            ? null
+                            : () => writeLocal(
+                                c,
+                                ref,
+                                (db) => setSegmentsRead(
+                                  db,
+                                  p,
+                                  List.generate(current.value + 1, (i) => i),
+                                  true,
+                                ),
+                              ),
+                        child: Text(t.markThrough),
+                      ),
+                      FilterChip(
+                        key: const ValueKey('automatic-reading'),
+                        selected: auto,
+                        label: Text(auto ? t.automatic : t.manual),
+                        onSelected: db == null
+                            ? null
+                            : (v) => writeLocal(
+                                c,
+                                ref,
+                                (db) => putEntry(db, 'settings', 'reader', {
+                                  ...?pref,
+                                  'auto': v,
+                                }),
+                              ),
+                      ),
+                    ],
+                  ),
+                  Text(t.markerHint, style: Theme.of(c).textTheme.labelSmall),
+                ],
+              ),
+            ),
+          ),
         if (selection.value case final selectedText?)
           Column(
             children: [
@@ -1020,40 +1487,6 @@ class _Reading extends HookConsumerWidget {
               ),
             ],
           ),
-        Material(
-          color: tone(c, ivory),
-          child: SafeArea(
-            top: false,
-            child: Padding(
-              padding: inset,
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${he(c) ? p.heReference : p.reference}${chapter != null && p.chapterCount > 0 ? ' / ${number(c, p.chapterCount)}' : ''} · ${t.verse} ${number(c, current.value + 1)}',
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () {
-                          ref.read(_destination.notifier).select(4);
-                          Navigator.popUntil(c, (r) => r.isFirst);
-                        },
-                        child: Text(
-                          p.chapterCount > 0
-                              ? '${(100 * bookFraction).round()}%'
-                              : t.progress,
-                        ),
-                      ),
-                    ],
-                  ),
-                  LinearProgressIndicator(value: bookFraction),
-                ],
-              ),
-            ),
-          ),
-        ),
       ],
     );
   }

@@ -22,11 +22,8 @@ class _Home extends ConsumerWidget {
         .length;
     final total = first?['total'] as int? ?? 50;
     final progress = _readingFraction(completed, total);
-    void resume(Json? position) => openText(
-      c,
-      position?['ref'] as String? ?? 'Genesis 1',
-      index: position?['index'] as int?,
-    );
+    void resume(Json? position) =>
+        openText(c, position?['ref'] as String? ?? 'Genesis 1');
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(17, 22, 17, 12),

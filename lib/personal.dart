@@ -315,11 +315,7 @@ class _Saved extends HookConsumerWidget {
             child: InkWell(
               onTap: () {
                 if (visit) {
-                  openText(
-                    c,
-                    row['ref'] as String,
-                    index: row['index'] as int?,
-                  );
+                  openText(c, row['ref'] as String);
                   return;
                 }
                 sheet<void>(
@@ -489,7 +485,11 @@ class _Progress extends ConsumerWidget {
         streak++;
       }
       final books = {
-        for (final r in [...read.reversed, ...visits.reversed])
+        for (final r in [
+          ...read.reversed,
+          ...byKind(rows, 'coverage').reversed,
+          ...visits.reversed,
+        ])
           r['book'] as String: r,
       };
       final bookNames = ref.watch(catalog).value ?? [];
@@ -554,7 +554,8 @@ class _Progress extends ConsumerWidget {
             onChanged: (v) => writeLocal(
               c,
               ref,
-              (db) => putEntry(db, 'settings', 'reader', {'auto': v}),
+              (db) =>
+                  putEntry(db, 'settings', 'reader', {...?settings, 'auto': v}),
             ),
           ),
           if (books.isEmpty) empty(t.noRead),
@@ -572,11 +573,20 @@ class _Progress extends ConsumerWidget {
                 String cellRef(int i) => folio
                     ? '${e.key} ${(i + 1) ~/ 2}${i.isOdd ? 'a' : 'b'}'
                     : '${e.key} $i';
-                final completed = done.map((d) => d['ref']).toSet();
+                final coverage = {
+                  for (final row in rows)
+                    if (row['book'] == e.key &&
+                        (row['kind'] == 'read' || row['kind'] == 'coverage'))
+                      row['ref'] as String: sectionCoverage(
+                        rows,
+                        row['ref'] as String,
+                      ),
+                };
+                final equivalent = coverage.values.fold(0.0, (a, b) => a + b);
                 final recent = done.where((r) => dayOf(r) > today - 7).length;
                 final percent = count == 0
                     ? 0
-                    : (100 * done.length / count).round();
+                    : (100 * equivalent / count).round();
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: panel(
@@ -593,7 +603,7 @@ class _Progress extends ConsumerWidget {
                         LinearProgressIndicator(
                           value: count == 0
                               ? 0
-                              : (done.length / count).clamp(0, 1),
+                              : (equivalent / count).clamp(0, 1),
                         ),
                         if (count > 0) Text('$percent%'),
                         if (grid && count > 0 && count <= 200)
@@ -602,17 +612,35 @@ class _Progress extends ConsumerWidget {
                             runSpacing: 3,
                             children: [
                               for (var i = 1; i <= count; i++)
-                                Container(
-                                  width: 13,
-                                  height: 13,
-                                  decoration: BoxDecoration(
-                                    color: completed.contains(cellRef(i))
-                                        ? actionColor(c)
-                                        : tone(c, line),
-                                    borderRadius: BorderRadius.circular(3),
-                                    border: r['ref'] == cellRef(i)
-                                        ? Border.all(color: tone(c, amber))
-                                        : null,
+                                Tooltip(
+                                  message:
+                                      '${cellRef(i)} · ${((coverage[cellRef(i)] ?? 0) * 100).round()}%',
+                                  child: InkWell(
+                                    key: ValueKey('chapter-cell-${cellRef(i)}'),
+                                    onTap: () => openText(c, cellRef(i)),
+                                    child: Container(
+                                      width: 28,
+                                      height: 28,
+                                      decoration: BoxDecoration(
+                                        color: tone(c, line),
+                                        borderRadius: BorderRadius.circular(3),
+                                        border: r['ref'] == cellRef(i)
+                                            ? Border.all(color: tone(c, amber))
+                                            : null,
+                                      ),
+                                      clipBehavior: Clip.antiAlias,
+                                      child: Align(
+                                        alignment: Alignment.bottomCenter,
+                                        child: FractionallySizedBox(
+                                          widthFactor: 1,
+                                          heightFactor:
+                                              coverage[cellRef(i)] ?? 0,
+                                          child: ColoredBox(
+                                            color: actionColor(c),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
                             ],

@@ -56,14 +56,19 @@ Json position(Passage p, int index) => {
   'total': p.chapterCount,
 };
 
-Future<void> recordVisit(Database db, Passage p, int index) => db.transaction((
-  txn,
-) async {
+Future<void> recordVisit(
+  Database db,
+  Passage p,
+  int index, {
+  int? wordOffset,
+  bool english = false,
+}) => db.transaction((txn) async {
   final now = DateTime.now();
   await journal.record('visit/${p.reference}').put(txn, {
     'kind': 'visit',
     'time': now.millisecondsSinceEpoch,
     ...position(p, index),
+    if (wordOffset != null) ...{'wordOffset': wordOffset, 'english': english},
   });
   final day = journal.record('activity/${now.year}-${now.month}-${now.day}');
   if (!await day.exists(txn)) {
@@ -74,17 +79,86 @@ Future<void> recordVisit(Database db, Passage p, int index) => db.transaction((
   }
 });
 
-Future<void> finishSection(Database db, Passage p) =>
-    db.transaction((txn) async {
-      final record = journal.record('read/${p.reference}');
-      if (!await record.exists(txn)) {
-        await record.put(txn, {
-          'kind': 'read',
-          'time': DateTime.now().millisecondsSinceEpoch,
-          ...position(p, 0),
-        });
-      }
-    });
+/// Explicit verse coverage takes precedence over legacy whole-section records.
+Set<int> readSegments(Iterable<Json> rows, String reference, int count) {
+  final progress = rows
+      .where((r) => r['kind'] == 'coverage' && r['ref'] == reference)
+      .firstOrNull;
+  if (progress != null) {
+    return (progress['segments'] as List? ?? [])
+        .whereType<int>()
+        .where((i) => i >= 0 && i < count)
+        .toSet();
+  }
+  return rows.any((r) => r['kind'] == 'read' && r['ref'] == reference)
+      ? Set.of(List.generate(count, (i) => i))
+      : <int>{};
+}
+
+double sectionCoverage(Iterable<Json> rows, String reference) {
+  final progress = rows
+      .where((r) => r['kind'] == 'coverage' && r['ref'] == reference)
+      .firstOrNull;
+  if (progress != null) {
+    final count = progress['count'] as int? ?? 0;
+    return count == 0 ? 0 : readSegments(rows, reference, count).length / count;
+  }
+  return rows.any((r) => r['kind'] == 'read' && r['ref'] == reference) ? 1 : 0;
+}
+
+/// Merge inside a transaction so scrolling and manual edits cannot lose updates.
+/// A null value toggles the requested segments using the latest stored state.
+Future<void> setSegmentsRead(
+  Database db,
+  Passage p,
+  Iterable<int> indices,
+  bool? value,
+) => db.transaction((txn) async {
+  final count = p.hebrew.length > p.english.length
+      ? p.hebrew.length
+      : p.english.length;
+  if (count == 0) return;
+  final coverage = journal.record('coverage/${p.reference}');
+  final completion = journal.record('read/${p.reference}');
+  final previous = await coverage.get(txn);
+  final completed = await completion.get(txn);
+  final read = readSegments([?previous, ?completed], p.reference, count);
+  for (final i in indices.where((i) => i >= 0 && i < count)) {
+    if (value ?? !read.contains(i)) {
+      read.add(i);
+    } else {
+      read.remove(i);
+    }
+  }
+  await coverage.put(txn, {
+    'kind': 'coverage',
+    'time': DateTime.now().millisecondsSinceEpoch,
+    ...position(p, 0),
+    'count': count,
+    'segments': read.toList()..sort(),
+  });
+  if (read.length == count) {
+    if (completed == null) {
+      await completion.put(txn, {
+        'kind': 'read',
+        'time': DateTime.now().millisecondsSinceEpoch,
+        ...position(p, 0),
+      });
+    }
+  } else {
+    await completion.delete(txn);
+  }
+});
+
+Future<void> finishSection(Database db, Passage p) => setSegmentsRead(
+  db,
+  p,
+  List.generate(
+    p.hebrew.length > p.english.length ? p.hebrew.length : p.english.length,
+    (i) => i,
+  ),
+  true,
+);
 
 Future<void> saveMark(
   Database db,

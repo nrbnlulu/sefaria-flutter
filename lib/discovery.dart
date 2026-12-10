@@ -154,10 +154,7 @@ class _Jump extends HookConsumerWidget {
                           for (final v in recent.take(3))
                             ActionChip(
                               label: Text(recordTitle(c, v)),
-                              onPressed: () => submit(
-                                v['ref'] as String,
-                                index: v['index'] as int?,
-                              ),
+                              onPressed: () => submit(v['ref'] as String),
                             ),
                         ],
                       ),

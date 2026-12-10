@@ -38,6 +38,15 @@ class TranslationsEn with BaseTranslations<AppLocale, Translations> implements T
 	TranslationsEn $copyWith({TranslationMetadata<AppLocale, Translations>? meta}) => TranslationsEn(meta: meta ?? this.$meta);
 
 	// Translations
+	@override String passagesRead({required Object read, required Object total}) => '${read} of ${total} passages read';
+	@override String get markThrough => 'Mark up to here';
+	@override String get automatic => 'Automatic';
+	@override String get manual => 'Manual';
+	@override String currentPassage({required Object verse}) => 'At passage ${verse}';
+	@override String togglePassageRead({required Object verse, required Object state}) => 'Passage ${verse}: ${state}. Tap to toggle';
+	@override String get passageRead => 'Read';
+	@override String get passageUnread => 'Unread';
+	@override String get markerHint => 'Tap the margin line to mark read or unread';
 	@override String get app => 'Sefaria Reader';
 	@override String get library => 'Library';
 	@override String get saved => 'Saved';
@@ -130,7 +139,7 @@ class TranslationsEn with BaseTranslations<AppLocale, Translations> implements T
 	@override String get streak => 'Study streak';
 	@override String get days => 'days';
 	@override String get week => 'This week';
-	@override String get autoRead => 'Mark sections read when reaching the end';
+	@override String get autoRead => 'Mark passages read while scrolling';
 	@override String get markRead => 'Mark as read';
 	@override String get startPlan => 'Start plan: Tanakh in a year';
 	@override String get plan => 'Tanakh in a year';
@@ -243,6 +252,15 @@ class TranslationsEn with BaseTranslations<AppLocale, Translations> implements T
 extension on TranslationsEn {
 	dynamic _flatMapFunction(String path) {
 		return switch (path) {
+			'passagesRead' => ({required Object read, required Object total}) => '${read} of ${total} passages read',
+			'markThrough' => 'Mark up to here',
+			'automatic' => 'Automatic',
+			'manual' => 'Manual',
+			'currentPassage' => ({required Object verse}) => 'At passage ${verse}',
+			'togglePassageRead' => ({required Object verse, required Object state}) => 'Passage ${verse}: ${state}. Tap to toggle',
+			'passageRead' => 'Read',
+			'passageUnread' => 'Unread',
+			'markerHint' => 'Tap the margin line to mark read or unread',
 			'app' => 'Sefaria Reader',
 			'library' => 'Library',
 			'saved' => 'Saved',
@@ -335,7 +353,7 @@ extension on TranslationsEn {
 			'streak' => 'Study streak',
 			'days' => 'days',
 			'week' => 'This week',
-			'autoRead' => 'Mark sections read when reaching the end',
+			'autoRead' => 'Mark passages read while scrolling',
 			'markRead' => 'Mark as read',
 			'startPlan' => 'Start plan: Tanakh in a year',
 			'plan' => 'Tanakh in a year',
