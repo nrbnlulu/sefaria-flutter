@@ -48,8 +48,65 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	/// he: 'סמן עד כאן'
 	String get markThrough => 'סמן עד כאן';
 
-	/// he: 'אוטומטי'
-	String get automatic => 'אוטומטי';
+	/// he: 'מעקב גלילה'
+	String get automatic => 'מעקב גלילה';
+
+	/// he: 'מפת קריאה'
+	String get readingMap => 'מפת קריאה';
+
+	/// he: 'נקרא ×$count'
+	String readTimes({required Object count}) => 'נקרא ×${count}';
+
+	/// he: 'קריאה ראשונה'
+	String get firstReading => 'קריאה ראשונה';
+
+	/// he: 'רפרוף — לא נספר'
+	String get skimmed => 'רפרוף — לא נספר';
+
+	/// he: 'בספר: $sources מקורות נקראו · $passes קריאות'
+	String bookReadingTotal({required Object sources, required Object passes}) => 'בספר: ${sources} מקורות נקראו · ${passes} קריאות';
+
+	/// he: 'קריאה אחרונה: $date'
+	String lastReading({required Object date}) => 'קריאה אחרונה: ${date}';
+
+	/// he: 'קרא שוב'
+	String get readAgain => 'קרא שוב';
+
+	/// he: 'התחל כאן'
+	String get startHere => 'התחל כאן';
+
+	/// he: 'המשך ממקור $source שטרם נקרא'
+	String nextUnread({required Object source}) => 'המשך ממקור ${source} שטרם נקרא';
+
+	/// he: 'דילגתם על $sources כשקפצתם ל־$target'
+	String skippedSources({required Object sources, required Object target}) => 'דילגתם על ${sources} כשקפצתם ל־${target}';
+
+	/// he: 'השלימו'
+	String get fillGap => 'השלימו';
+
+	/// he: 'איפוס'
+	String get resetReading => 'איפוס';
+
+	/// he: 'למחוק את התקדמות הקריאה ואת מספר הקריאות של $section?'
+	String resetReadingPrompt({required Object section}) => 'למחוק את התקדמות הקריאה ואת מספר הקריאות של ${section}?';
+
+	/// he: 'סעיף $source נקרא'
+	String readingCompleted({required Object source}) => 'סעיף ${source} נקרא';
+
+	/// he: 'חזרה על סעיף $source · $time'
+	String rereadCompleted({required Object source, required Object time}) => 'חזרה על סעיף ${source} · ${time}';
+
+	/// he: 'פעם שנייה'
+	String get readingSecondTime => 'פעם שנייה';
+
+	/// he: 'פעם שלישית'
+	String get readingThirdTime => 'פעם שלישית';
+
+	/// he: 'פעם $count'
+	String readingNthTime({required Object count}) => 'פעם ${count}';
+
+	/// he: '$count סעיפים סומנו כנקראו'
+	String readingBatchCompleted({required Object count}) => '${count} סעיפים סומנו כנקראו';
 
 	/// he: 'הצג קו מיקוד קריאה'
 	String get showReadingHorizon => 'הצג קו מיקוד קריאה';
@@ -674,7 +731,26 @@ extension on Translations {
 		return switch (path) {
 			'passagesRead' => ({required Object read, required Object total}) => '${read} מתוך ${total} פסוקים נקראו',
 			'markThrough' => 'סמן עד כאן',
-			'automatic' => 'אוטומטי',
+			'automatic' => 'מעקב גלילה',
+			'readingMap' => 'מפת קריאה',
+			'readTimes' => ({required Object count}) => 'נקרא ×${count}',
+			'firstReading' => 'קריאה ראשונה',
+			'skimmed' => 'רפרוף — לא נספר',
+			'bookReadingTotal' => ({required Object sources, required Object passes}) => 'בספר: ${sources} מקורות נקראו · ${passes} קריאות',
+			'lastReading' => ({required Object date}) => 'קריאה אחרונה: ${date}',
+			'readAgain' => 'קרא שוב',
+			'startHere' => 'התחל כאן',
+			'nextUnread' => ({required Object source}) => 'המשך ממקור ${source} שטרם נקרא',
+			'skippedSources' => ({required Object sources, required Object target}) => 'דילגתם על ${sources} כשקפצתם ל־${target}',
+			'fillGap' => 'השלימו',
+			'resetReading' => 'איפוס',
+			'resetReadingPrompt' => ({required Object section}) => 'למחוק את התקדמות הקריאה ואת מספר הקריאות של ${section}?',
+			'readingCompleted' => ({required Object source}) => 'סעיף ${source} נקרא',
+			'rereadCompleted' => ({required Object source, required Object time}) => 'חזרה על סעיף ${source} · ${time}',
+			'readingSecondTime' => 'פעם שנייה',
+			'readingThirdTime' => 'פעם שלישית',
+			'readingNthTime' => ({required Object count}) => 'פעם ${count}',
+			'readingBatchCompleted' => ({required Object count}) => '${count} סעיפים סומנו כנקראו',
 			'showReadingHorizon' => 'הצג קו מיקוד קריאה',
 			'hideReadingHorizon' => 'הסתר קו מיקוד קריאה',
 			'readingLineNumber' => ({required Object line}) => 'שורה ${line}',

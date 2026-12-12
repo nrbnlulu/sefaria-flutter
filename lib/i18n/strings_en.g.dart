@@ -40,7 +40,26 @@ class TranslationsEn with BaseTranslations<AppLocale, Translations> implements T
 	// Translations
 	@override String passagesRead({required Object read, required Object total}) => '${read} of ${total} passages read';
 	@override String get markThrough => 'Mark up to here';
-	@override String get automatic => 'Automatic';
+	@override String get automatic => 'Scroll tracking';
+	@override String get readingMap => 'Reading map';
+	@override String readTimes({required Object count}) => 'Read ×${count}';
+	@override String get firstReading => 'First reading';
+	@override String get skimmed => 'Skimmed — not counted';
+	@override String bookReadingTotal({required Object sources, required Object passes}) => 'Book: ${sources} sources read · ${passes} readings';
+	@override String lastReading({required Object date}) => 'Last read: ${date}';
+	@override String get readAgain => 'Read again';
+	@override String get startHere => 'Start here';
+	@override String nextUnread({required Object source}) => 'Continue from unread source ${source}';
+	@override String skippedSources({required Object sources, required Object target}) => 'Skipped ${sources} when jumping to ${target}';
+	@override String get fillGap => 'Fill gap';
+	@override String get resetReading => 'Reset';
+	@override String resetReadingPrompt({required Object section}) => 'Clear reading progress and reread counts for ${section}?';
+	@override String readingCompleted({required Object source}) => 'Section ${source} read';
+	@override String rereadCompleted({required Object source, required Object time}) => 'Read section ${source} again · ${time}';
+	@override String get readingSecondTime => 'second reading';
+	@override String get readingThirdTime => 'third reading';
+	@override String readingNthTime({required Object count}) => 'reading no. ${count}';
+	@override String readingBatchCompleted({required Object count}) => '${count} sections marked as read';
 	@override String get showReadingHorizon => 'Show reading focus line';
 	@override String get hideReadingHorizon => 'Hide reading focus line';
 	@override String readingLineNumber({required Object line}) => 'Line ${line}';
@@ -257,7 +276,26 @@ extension on TranslationsEn {
 		return switch (path) {
 			'passagesRead' => ({required Object read, required Object total}) => '${read} of ${total} passages read',
 			'markThrough' => 'Mark up to here',
-			'automatic' => 'Automatic',
+			'automatic' => 'Scroll tracking',
+			'readingMap' => 'Reading map',
+			'readTimes' => ({required Object count}) => 'Read ×${count}',
+			'firstReading' => 'First reading',
+			'skimmed' => 'Skimmed — not counted',
+			'bookReadingTotal' => ({required Object sources, required Object passes}) => 'Book: ${sources} sources read · ${passes} readings',
+			'lastReading' => ({required Object date}) => 'Last read: ${date}',
+			'readAgain' => 'Read again',
+			'startHere' => 'Start here',
+			'nextUnread' => ({required Object source}) => 'Continue from unread source ${source}',
+			'skippedSources' => ({required Object sources, required Object target}) => 'Skipped ${sources} when jumping to ${target}',
+			'fillGap' => 'Fill gap',
+			'resetReading' => 'Reset',
+			'resetReadingPrompt' => ({required Object section}) => 'Clear reading progress and reread counts for ${section}?',
+			'readingCompleted' => ({required Object source}) => 'Section ${source} read',
+			'rereadCompleted' => ({required Object source, required Object time}) => 'Read section ${source} again · ${time}',
+			'readingSecondTime' => 'second reading',
+			'readingThirdTime' => 'third reading',
+			'readingNthTime' => ({required Object count}) => 'reading no. ${count}',
+			'readingBatchCompleted' => ({required Object count}) => '${count} sections marked as read',
 			'showReadingHorizon' => 'Show reading focus line',
 			'hideReadingHorizon' => 'Hide reading focus line',
 			'readingLineNumber' => ({required Object line}) => 'Line ${line}',

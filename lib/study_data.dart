@@ -114,6 +114,28 @@ double sectionCoverage(Iterable<Json> rows, String reference) {
   return rows.any((r) => r['kind'] == 'read' && r['ref'] == reference) ? 1 : 0;
 }
 
+typedef ReadingHistory = ({int count, int? lastRead, bool skimmed});
+typedef ReadingChange = ({Set<int> newlyRead, Map<int, int> passes});
+
+Map<int, ReadingHistory> readingHistory(Json? row) => {
+  if (row?['sources'] case final Map sources)
+    for (final entry in sources.entries)
+      if (int.tryParse('${entry.key}') case final int index)
+        if (entry.value case final Map value)
+          index: (
+            count: value['count'] as int? ?? 0,
+            lastRead: value['lastRead'] as int?,
+            skimmed: value['skimmed'] == true,
+          ),
+};
+
+Future<void> resetReadingProgress(Database db, Passage p) =>
+    db.transaction((txn) async {
+      for (final kind in ['coverage', 'read', 'reading-passes']) {
+        await journal.record('$kind/${p.reference}').delete(txn);
+      }
+    });
+
 /// UTF-16 word boundaries, shared with the selectable text and resume anchors.
 /// Ranges are half-open and independent of wrapping, font size and pixels.
 typedef WordRange = ({int start, int end});
@@ -194,7 +216,7 @@ List<WordRange> _mergeRanges(List<WordRange> ranges) {
 }
 
 /// Read/unread a word interval, retaining gaps on either side. Null toggles.
-Future<void> setWordsRead(
+Future<ReadingChange> setWordsRead(
   Database db,
   Passage p,
   int index,
@@ -248,50 +270,73 @@ void _editWords(
 
 /// Mark only the interval actually traversed, never an unseen prefix after a
 /// search, jump, manual skim, or reopening in the middle of a passage.
-Future<void> markReadingInterval(
+Future<ReadingChange> markReadingInterval(
   Database db,
   Passage p,
   Json from,
-  Json to,
-) => _editCoverage(db, p, (read, words) {
-  final a = from['index'] as int;
-  final b = to['index'] as int;
-  final english = from['english'] == true;
-  final toEnglish = to['english'] == true;
-  if (a > b) return;
-  if (a == b && english != toEnglish) {
-    // Bilingual passages lay Hebrew before English. Passing between the two
-    // blocks is forward reading; the reverse direction must never fill gaps.
-    if (english) return;
-    _editWords(
-      p,
-      read,
-      words,
-      a,
-      false,
-      from['wordOffset'] as int? ?? 0,
-      _readingText(p, a, false).length,
-      true,
-    );
-    _editWords(p, read, words, b, true, 0, to['wordOffset'] as int? ?? 0, true);
-    return;
-  }
-  for (var i = a; i <= b; i++) {
-    final en = i == b ? toEnglish : english;
-    _editWords(
-      p,
-      read,
-      words,
-      i,
-      en,
-      i == a ? from['wordOffset'] as int? ?? 0 : 0,
-      i == b ? to['wordOffset'] as int? ?? 0 : _readingText(p, i, en).length,
-      true,
-    );
-  }
-});
+  Json to, {
+  Map<int, bool> passes = const {},
+  bool skipUnobserved = false,
+}) => _editCoverage(
+  db,
+  p,
+  (read, words) {
+    final a = from['index'] as int;
+    final b = to['index'] as int;
+    final english = from['english'] == true;
+    final toEnglish = to['english'] == true;
+    for (final entry in passes.entries) {
+      if (entry.value) read.add(entry.key);
+    }
+    if (a > b) return;
+    if (a == b && (passes.containsKey(a) || read.contains(a))) return;
+    if (a == b && english != toEnglish) {
+      // Bilingual passages lay Hebrew before English. Passing between the two
+      // blocks is forward reading; the reverse direction must never fill gaps.
+      if (english) return;
+      _editWords(
+        p,
+        read,
+        words,
+        a,
+        false,
+        from['wordOffset'] as int? ?? 0,
+        _readingText(p, a, false).length,
+        true,
+      );
+      _editWords(
+        p,
+        read,
+        words,
+        b,
+        true,
+        0,
+        to['wordOffset'] as int? ?? 0,
+        true,
+      );
+      return;
+    }
+    for (var i = a; i <= b; i++) {
+      if (read.contains(i) || passes[i] == false) continue;
+      if (skipUnobserved && i != a && i != b) continue;
+      final en = i == b ? toEnglish : english;
+      _editWords(
+        p,
+        read,
+        words,
+        i,
+        en,
+        i == a ? from['wordOffset'] as int? ?? 0 : 0,
+        i == b ? to['wordOffset'] as int? ?? 0 : _readingText(p, i, en).length,
+        true,
+      );
+    }
+  },
+  passes: passes,
+  scrolling: true,
+);
 
-Future<void> markReadThrough(Database db, Passage p, Json to) =>
+Future<ReadingChange> markReadThrough(Database db, Passage p, Json to) =>
     _editCoverage(db, p, (read, words) {
       final index = to['index'] as int;
       for (var i = 0; i < index; i++) {
@@ -313,7 +358,7 @@ Future<void> markReadThrough(Database db, Passage p, Json to) =>
 
 /// Merge inside a transaction so scrolling and manual edits cannot lose updates.
 /// A null value toggles the requested segments using the latest stored state.
-Future<void> setSegmentsRead(
+Future<ReadingChange> setSegmentsRead(
   Database db,
   Passage p,
   Iterable<int> indices,
@@ -333,20 +378,28 @@ Future<void> setSegmentsRead(
   }
 });
 
-Future<void> _editCoverage(
+Future<ReadingChange> _editCoverage(
   Database db,
   Passage p,
-  void Function(Set<int>, Map<String, dynamic>) edit,
-) => db.transaction((txn) async {
+  void Function(Set<int>, Map<String, dynamic>) edit, {
+  Map<int, bool> passes = const {},
+  bool scrolling = false,
+}) => db.transaction((txn) async {
   final count = p.hebrew.length > p.english.length
       ? p.hebrew.length
       : p.english.length;
-  if (count == 0) return;
+  final newPassCounts = <int, int>{};
+  if (count == 0) return (newlyRead: <int>{}, passes: newPassCounts);
   final coverage = journal.record('coverage/${p.reference}');
   final completion = journal.record('read/${p.reference}');
   final previous = await coverage.get(txn);
   final completed = await completion.get(txn);
-  final read = readSegments([?previous, ?completed], p.reference, count);
+  final previousRead = readSegments(
+    [?previous, ?completed],
+    p.reference,
+    count,
+  );
+  final read = {...previousRead};
   final words = Map<String, dynamic>.from(previous?['words'] as Map? ?? {});
   edit(read, words);
   final partial = <String, double>{};
@@ -395,9 +448,62 @@ Future<void> _editCoverage(
   } else {
     await completion.delete(txn);
   }
+
+  final newlyRead = read.difference(previousRead);
+  if (passes.isNotEmpty || newlyRead.isNotEmpty) {
+    final record = journal.record('reading-passes/${p.reference}');
+    final previousHistory = readingHistory(await record.get(txn));
+    final history = {...previousHistory};
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (final index in newlyRead) {
+      if (scrolling) {
+        // Word coverage can reach 100% before a full reading pass is detected.
+        history.putIfAbsent(
+          index,
+          () => (count: 0, lastRead: null, skimmed: false),
+        );
+      } else if (history[index]?.count == 0) {
+        history.remove(index);
+      }
+    }
+    for (final entry in passes.entries) {
+      final index = entry.key;
+      // Fully marked sources without separate history already have one reading.
+      final previousCount =
+          previousHistory[index]?.count ??
+          (previousRead.contains(index) ? 1 : 0);
+      if (entry.value) {
+        final count = previousCount + 1;
+        newPassCounts[index] = count;
+        history[index] = (count: count, lastRead: now, skimmed: false);
+      } else if (previousCount == 0) {
+        history[index] = (count: 0, lastRead: null, skimmed: true);
+      }
+    }
+    if (!mapEquals(previousHistory, history)) {
+      if (history.isEmpty) {
+        await record.delete(txn);
+      } else {
+        await record.put(txn, {
+          'kind': 'reading-passes',
+          'time': now,
+          ...position(p, 0),
+          'sources': {
+            for (final entry in history.entries)
+              '${entry.key}': {
+                'count': entry.value.count,
+                'lastRead': ?entry.value.lastRead,
+                'skimmed': entry.value.skimmed,
+              },
+          },
+        });
+      }
+    }
+  }
+  return (newlyRead: newlyRead, passes: newPassCounts);
 });
 
-Future<void> finishSection(Database db, Passage p) => setSegmentsRead(
+Future<ReadingChange> finishSection(Database db, Passage p) => setSegmentsRead(
   db,
   p,
   List.generate(

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -28,22 +29,27 @@ Passage chapter(List<String> text, {List<String> english = const []}) =>
       chapterCount: 50,
     );
 
-Widget reader(Database db, Passage p, {int? index}) => TranslationProvider(
-  child: ProviderScope(
-    overrides: [
-      database.overrideWith((_) => db),
-      catalog.overrideWith((_) async => []),
-      passage(p.reference).overrideWith((_) async => p),
-    ],
-    child: MaterialApp(
-      theme: appTheme(Brightness.light),
-      locale: const Locale('he'),
-      supportedLocales: AppLocaleUtils.supportedLocales,
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      home: ReaderPage(reference: p.reference, index: index),
-    ),
-  ),
-);
+Widget reader(Database db, Passage p, {int? index, bool reduced = false}) =>
+    TranslationProvider(
+      child: ProviderScope(
+        overrides: [
+          database.overrideWith((_) => db),
+          catalog.overrideWith((_) async => []),
+          passage(p.reference).overrideWith((_) async => p),
+        ],
+        child: MaterialApp(
+          theme: appTheme(Brightness.light),
+          locale: const Locale('he'),
+          supportedLocales: AppLocaleUtils.supportedLocales,
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
+            child: child!,
+          ),
+          home: ReaderPage(reference: p.reference, index: index),
+        ),
+      ),
+    );
 
 Future<List<Json>> rows(WidgetTester tester, Database db) async =>
     (await tester.runAsync(() => journal.find(db)))!
@@ -55,6 +61,13 @@ Future<void> flush(WidgetTester tester, Database db) async {
   await tester.pump(const Duration(milliseconds: 500));
   await tester.runAsync(() => journal.find(db));
   await tester.pumpAndSettle();
+}
+
+Future<void> pumpReadingChange(WidgetTester tester, Database db) async {
+  await tester.pump();
+  await tester.runAsync(() => journal.find(db));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 180));
 }
 
 void main() {
@@ -98,6 +111,14 @@ void main() {
       await putEntry(db, 'read', p.reference, position(p, 0));
       saved = (await journal.find(db)).map((r) => r.value).toList();
       expect(readSegments(saved, p.reference, 3), {0, 1, 2});
+      final reread = await markReadingInterval(
+        db,
+        p,
+        {'index': 0, 'wordOffset': 0},
+        {'index': 0, 'wordOffset': 1},
+        passes: {0: true},
+      );
+      expect(reread.passes, {0: 2});
       await setSegmentsRead(db, p, [1], false);
       saved = (await journal.find(db)).map((r) => r.value).toList();
       expect(readSegments(saved, p.reference, 3), {0, 2});
@@ -107,7 +128,7 @@ void main() {
   );
 
   testWidgets(
-    'scroll marks passed verses only, preserves rereads and manual gaps',
+    'fast scrolling skims sources and preserves manual coverage and gaps',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -130,9 +151,16 @@ void main() {
         await flush(tester, db);
       }
 
-      await drag(-420);
-      final read = readSegments(await rows(tester, db), p.reference, 12);
-      expect(read, isNotEmpty);
+      await drag(-540);
+      final journalRows = await rows(tester, db);
+      final read = readSegments(journalRows, p.reference, 12);
+      expect(read, isEmpty);
+      expect(
+        readingHistory(
+          journalRows.firstWhere((r) => r['kind'] == 'reading-passes'),
+        )[0]?.skimmed,
+        isTrue,
+      );
       final focused = tester
           .widget<Text>(find.byKey(const ValueKey('current-passage')))
           .data!;
@@ -144,6 +172,11 @@ void main() {
       list.itemScrollController!.jumpTo(index: 8, alignment: .15);
       await flush(tester, db);
       expect(readSegments(await rows(tester, db), p.reference, 12), read);
+      await tester.tap(find.byKey(const ValueKey('reading-map')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('reading-map-skipped')), findsOneWidget);
+      await tester.tap(find.byTooltip(t.close));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('automatic-reading')));
       await flush(tester, db);
       expect(find.text(t.manual), findsOneWidget);
@@ -402,7 +435,7 @@ void main() {
       await tester.tap(find.byTooltip(t.showReadingHorizon));
       await flush(tester, db);
       expect(find.byKey(const ValueKey('reading-horizon')), findsOneWidget);
-      expect(find.text('איפוס'), findsNothing);
+      expect(find.text(t.resetReading), findsOneWidget);
       await wheel(180);
       data = await rows(tester, db);
       final second = offset(data);
@@ -554,6 +587,14 @@ void main() {
       );
       data = (await journal.find(db)).map((r) => r.value).toList();
       expect(readSegments(data, p.reference, 1), {0});
+      final firstFullPass = await markReadingInterval(
+        db,
+        p,
+        {'index': 0, 'wordOffset': 0, 'english': false},
+        {'index': 0, 'wordOffset': 13, 'english': true},
+        passes: {0: true},
+      );
+      expect(firstFullPass.passes, {0: 1});
       await db.close();
     },
   );
@@ -643,4 +684,222 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await flush(tester, db);
   });
+
+  testWidgets('first and last sources can be read and counted again', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final db = await newDatabaseFactoryMemory().openDatabase('reading-passes');
+    final p = chapter([
+      'מילה ראשונה ועוד מילים כדי לבדוק את תחילת הקריאה. ' * 3,
+      'המקור האחרון בפרק.',
+    ]);
+    await tester.pumpWidget(reader(db, p));
+    await flush(tester, db);
+    final list = find.byKey(const ValueKey('reader-scroll'));
+    final horizon = find.byKey(const ValueKey('reading-horizon'));
+    RenderEditable editable(int i) => tester
+        .state<EditableTextState>(
+          find.descendant(
+            of: find.byKey(ValueKey('verse-$i-false-0')),
+            matching: find.byType(EditableText),
+          ),
+        )
+        .renderEditable;
+    double lineY() => tester.getTopLeft(horizon).dy;
+    double sourceEnd(int i) {
+      final text = editable(i);
+      return text.localToGlobal(Offset(0, text.size.height)).dy;
+    }
+
+    Future<void> wheel(double delta, {bool settle = true}) async {
+      await tester.sendEventToBinding(
+        PointerScrollEvent(
+          position: tester.getTopLeft(list) + const Offset(80, 250),
+          scrollDelta: Offset(0, delta),
+          kind: PointerDeviceKind.mouse,
+        ),
+      );
+      if (settle) {
+        await flush(tester, db);
+      } else {
+        await pumpReadingChange(tester, db);
+      }
+    }
+
+    Future<Map<int, ReadingHistory>> history() async => readingHistory(
+      (await rows(
+        tester,
+        db,
+      )).where((r) => r['kind'] == 'reading-passes').firstOrNull,
+    );
+
+    final first = editable(0);
+    expect(
+      first
+          .localToGlobal(
+            first.getLocalRectForCaret(const TextPosition(offset: 0)).center,
+          )
+          .dy,
+      closeTo(lineY(), 2),
+    );
+    expect(
+      lineY() - tester.getTopLeft(list).dy,
+      closeTo(tester.getSize(list).height * .32, 1),
+    );
+
+    await tester.pump(const Duration(seconds: 3));
+    await wheel(sourceEnd(0) - lineY() + 3, settle: false);
+    expect(find.text(t.readingCompleted(source: 'א׳')), findsOneWidget);
+    await flush(tester, db);
+    expect((await history())[0]?.count, 1);
+    await wheel(-1000);
+    // A real drag can move the first source off the stationary horizon.
+    await tester.dragFrom(
+      tester.getTopLeft(list) + const Offset(12, 300),
+      const Offset(0, -100),
+    );
+    await flush(tester, db);
+    await tester.pump(const Duration(seconds: 3));
+    await wheel(sourceEnd(0) - lineY() + 3, settle: false);
+    expect(
+      find.text(t.rereadCompleted(source: 'א׳', time: t.readingSecondTime)),
+      findsOneWidget,
+    );
+    await flush(tester, db);
+    expect((await history())[0]?.count, 2);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('passage-read-badge-0')),
+        matching: find.text('2'),
+      ),
+      findsOneWidget,
+    );
+
+    await wheel(sourceEnd(1) - lineY() + 3);
+    // A single movement across the last source is a skim.
+    expect((await history())[1]?.count, 0);
+    expect((await history())[1]?.skimmed, isTrue);
+    await tester.tap(find.byKey(const ValueKey('reading-map')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('reading-map-source-0')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(t.readTimes(count: 2)), findsWidgets);
+    expect(find.text(t.readAgain), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('reading-map-source-1')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(t.skimmed), findsWidgets);
+    await tester.tap(find.text(t.startHere));
+    await flush(tester, db);
+    await tester.pump(const Duration(seconds: 1));
+    await wheel(sourceEnd(1) - lineY() + 3);
+    expect((await history())[1]?.count, 1);
+    expect((await history())[1]?.skimmed, isFalse);
+    expect(readSegments(await rows(tester, db), p.reference, 2), {0, 1});
+
+    await tester.tap(find.text(t.resetReading));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, t.resetReading).last);
+    await flush(tester, db);
+    expect(await history(), isEmpty);
+    final saved = await rows(tester, db);
+    expect(readSegments(saved, p.reference, 2), isEmpty);
+    expect(saved.any((r) => r['kind'] == 'visit'), isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await flush(tester, db);
+  });
+
+  for (final reduced in [false, true]) {
+    testWidgets('manual and batch celebrations (reduced motion: $reduced)', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final db = await newDatabaseFactoryMemory().openDatabase('celebration');
+      final p = chapter(['פסוק ראשון', 'פסוק שני', 'פסוק שלישי', 'פסוק רביעי']);
+      await tester.pumpWidget(reader(db, p, reduced: reduced));
+      await flush(tester, db);
+      final margin = find.byKey(const ValueKey('passage-margin-0'));
+      await tester.tapAt(tester.getTopLeft(margin) + const Offset(20, 10));
+      await pumpReadingChange(tester, db);
+      expect(find.text(t.readingCompleted(source: 'א׳')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('reading-glint-0')),
+        reduced ? findsNothing : findsOneWidget,
+      );
+      expect(find.text('+1'), reduced ? findsNothing : findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      await flush(tester, db);
+      expect(
+        find.byKey(const ValueKey('reading-celebration-message')),
+        findsNothing,
+      );
+      final badge = find.byKey(const ValueKey('passage-read-badge-0'));
+      expect(
+        find.descendant(of: badge, matching: find.text('1')),
+        findsOneWidget,
+      );
+
+      final list = tester.widget<ScrollablePositionedList>(
+        find.byKey(const ValueKey('reader-scroll')),
+      );
+      list.itemScrollController!.jumpTo(index: 3, alignment: .32);
+      await flush(tester, db);
+      await tester.tap(find.byKey(const ValueKey('mark-through')));
+      await pumpReadingChange(tester, db);
+      expect(find.text(t.readingBatchCompleted(count: 2)), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('reading-celebration-message')),
+        findsOneWidget,
+      );
+      expect(find.text('+2'), reduced ? findsNothing : findsOneWidget);
+      final saved = await rows(tester, db);
+      expect(readSegments(saved, p.reference, 4), {0, 1, 2});
+      expect(saved.any((r) => r['kind'] == 'reading-passes'), isFalse);
+
+      await tester.pump(const Duration(seconds: 3));
+      await flush(tester, db);
+      await tester.tap(find.byKey(const ValueKey('reading-map')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('reading-map-source-0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(t.readAgain));
+      await flush(tester, db);
+
+      final listFinder = find.byKey(const ValueKey('reader-scroll'));
+      final verse = find.byKey(const ValueKey('verse-0-false-0'));
+      final end = tester.getBottomLeft(verse).dy;
+      final horizon = tester
+          .getTopLeft(find.byKey(const ValueKey('reading-horizon')))
+          .dy;
+      await tester.sendEventToBinding(
+        PointerScrollEvent(
+          position: tester.getTopLeft(listFinder) + const Offset(80, 200),
+          scrollDelta: Offset(0, end - horizon + 3),
+          kind: PointerDeviceKind.mouse,
+        ),
+      );
+      await pumpReadingChange(tester, db);
+      expect(
+        find.text(t.rereadCompleted(source: 'א׳', time: t.readingSecondTime)),
+        findsOneWidget,
+      );
+      final reread = (await rows(
+        tester,
+        db,
+      )).firstWhere((r) => r['kind'] == 'reading-passes');
+      expect(readingHistory(reread)[0]?.count, 2);
+      await tester.pump(const Duration(seconds: 3));
+      await flush(tester, db);
+      expect(
+        find.descendant(of: badge, matching: find.text('2')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await flush(tester, db);
+    });
+  }
 }

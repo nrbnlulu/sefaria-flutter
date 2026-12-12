@@ -270,16 +270,22 @@ class _PassageMargin extends StatelessWidget {
     required this.index,
     required this.read,
     required this.skipped,
+    required this.skimmed,
+    required this.count,
     required this.current,
     required this.toggle,
     required this.texts,
     required this.focus,
+    required this.motion,
   });
   final int index;
   final bool read, skipped, current;
+  final bool skimmed;
+  final int count;
   final ValueChanged<Offset>? toggle;
   final List<_MarginText> Function() texts;
   final _MarginFocus? Function() focus;
+  final _SourceReadingMotion? motion;
 
   @override
   Widget build(BuildContext c) {
@@ -310,15 +316,18 @@ class _PassageMargin extends StatelessWidget {
             width: 40,
             child: Stack(
               alignment: Alignment.topCenter,
+              clipBehavior: Clip.none,
               children: [
                 Positioned.fill(
                   child: CustomPaint(
                     painter: _MarginPainter(
-                      color: _readingBlue,
+                      color: _readingTint(count),
                       unreadColor: Theme.of(c).colorScheme.onSurface
                           .withValues(alpha: .16),
                       read: read,
                       skipped: skipped,
+                      skimmed: skimmed,
+                      count: count,
                       texts: texts,
                       focus: focus,
                       origin: () => (c.findRenderObject() as RenderBox)
@@ -327,38 +336,31 @@ class _PassageMargin extends StatelessWidget {
                     ),
                   ),
                 ),
-                Positioned(
-                  top: 12,
-                  child: AnimatedScale(
-                    scale: read ? 1 : .35,
-                    duration: const Duration(milliseconds: 320),
-                    curve: Curves.easeOutBack,
-                    child: AnimatedOpacity(
-                      opacity: read ? 1 : 0,
-                      duration: const Duration(milliseconds: 220),
-                      child: Container(
-                        key: ValueKey('passage-read-badge-$index'),
-                        width: 20,
-                        height: 20,
-                        decoration: BoxDecoration(
-                          color: _readingGold(c),
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Theme.of(c).scaffoldBackgroundColor,
-                              spreadRadius: 3,
-                            ),
-                          ],
-                        ),
-                        child: const Icon(
-                          Icons.check,
-                          size: 13,
-                          color: Color(0xfffff8eb),
+                if (motion != null)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        key: ValueKey('reading-glint-$index'),
+                        painter: _ReadingFlare(
+                          motion!,
+                          _readingGold(c),
+                          margin: true,
                         ),
                       ),
                     ),
                   ),
-                ),
+                if (read || count > 0 || motion != null)
+                  Positioned(
+                    top: 12,
+                    child: _ReadingDot(
+                      key: ValueKey('passage-read-badge-$index'),
+                      gold: isDark(c)
+                          ? _readingGold(c)
+                          : const Color(0xffc8a567),
+                      count: count,
+                      motion: motion,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -373,6 +375,8 @@ class _MarginPainter extends CustomPainter {
     required this.color,
     required this.read,
     required this.skipped,
+    required this.skimmed,
+    required this.count,
     required this.unreadColor,
     required this.texts,
     required this.origin,
@@ -380,6 +384,8 @@ class _MarginPainter extends CustomPainter {
   });
   final Color color, unreadColor;
   final bool read, skipped;
+  final bool skimmed;
+  final int count;
   final List<_MarginText> Function() texts;
   final double Function() origin;
   final _MarginFocus? Function() focus;
@@ -387,11 +393,29 @@ class _MarginPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
       ..color = color
-      ..strokeWidth = 2
+      ..strokeWidth = read && count >= 2 ? (count >= 3 ? 4 : 3) : 2
       ..strokeCap = StrokeCap.round;
     final x = size.width / 2;
     if (read) {
       canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+    } else if (skimmed) {
+      paint.color = unreadColor;
+      final outline = RRect.fromRectAndRadius(
+        Rect.fromLTWH(x - 3, 1, 6, math.max(0, size.height - 2)),
+        const Radius.circular(3),
+      );
+      final path = Path()..addRRect(outline);
+      paint
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1;
+      for (final edge in path.computeMetrics()) {
+        for (var start = 0.0; start < edge.length; start += 8) {
+          canvas.drawPath(
+            edge.extractPath(start, math.min(start + 4, edge.length)),
+            paint,
+          );
+        }
+      }
     } else {
       final bands = <({double top, double bottom})>[];
       final top = origin();
@@ -458,6 +482,13 @@ class _MarginPainter extends CustomPainter {
 }
 
 typedef _Match = ({int index, bool english, int start, int end});
+typedef _SourceBounds = ({double first, double last});
+
+Color _readingTint(int count) => switch (count) {
+  >= 3 => const Color(0xff8db2cc),
+  2 => const Color(0xff6b8faa),
+  _ => _readingBlue,
+};
 
 /// Pick the segment crossing the reading line, not merely the first visible
 /// segment. Ignore the end-of-chapter controls and handle gaps between items.
@@ -538,12 +569,94 @@ class _Reading extends HookConsumerWidget {
     final n = math.max(p.hebrew.length, p.english.length);
     final start = (initial ?? p.focus).clamp(0, math.max(0, n - 1)).toInt();
     final current = useState(start);
+    final reducedMotion =
+        MediaQuery.disableAnimationsOf(c) ||
+        MediaQuery.accessibleNavigationOf(c);
+    final reduced = useRef(reducedMotion)..value = reducedMotion;
+    final timeline = useAnimationController();
+    final celebration = useState<_ReadingCelebration?>(null);
+    final celebrationQueue = useRef(<_ReadingCelebration>[]);
+    final celebrationTimer = useRef<Timer?>(null);
+    useEffect(
+      () =>
+          () => celebrationTimer.value?.cancel(),
+      const [],
+    );
+
+    void playNextCelebration() {
+      if (!c.mounted) return;
+      final next = celebrationQueue.value.isEmpty
+          ? null
+          : celebrationQueue.value.removeAt(0);
+      celebration.value = next;
+      if (next == null) return;
+      const duration = Duration(milliseconds: _ReadingCelebration.duration);
+      if (!reduced.value) {
+        timeline.value = 0;
+        timeline.animateTo(1, duration: duration);
+      }
+      celebrationTimer.value = Timer(duration, playNextCelebration);
+    }
+
+    Future<void> saveReading(
+      Future<ReadingChange> Function(Database) run, {
+      bool timed = false,
+    }) => writeLocal(c, ref, (db) async {
+      final result = await run(db);
+      if (!c.mounted) return;
+      final counts = timed
+          ? result.passes
+          : {for (final index in result.newlyRead) index: 0};
+      if (counts.isEmpty) return;
+      celebrationQueue.value.add(_ReadingCelebration(counts));
+      if (celebration.value == null) playNextCelebration();
+    });
+
     final focus = useState<Json?>(null);
     final controller = useMemoized(ItemScrollController.new);
     final positions = useMemoized(ItemPositionsListener.create);
     final userScrolling = useRef(false);
     final programmaticScrolling = useRef(false);
+    final scrollDelta = useRef(0.0);
+    final sourceBounds = useRef(<int, _SourceBounds>{});
+    // A null start time indicates a pass interrupted by a large scroll step.
+    final started = useRef(<int, Duration?>{});
+    final lastJump = useRef<({int from, int to})?>(null);
     final read = readSegments(records, p.reference, n);
+    final bookHistory = useMemoized(
+      () => {
+        for (final row in records)
+          if (row['kind'] == 'reading-passes' && row['book'] == p.bookKey)
+            row['ref']: readingHistory(row),
+      },
+      [records, p.bookKey],
+    );
+    final history = <int, ReadingHistory>{
+      for (final index in read)
+        index: (count: 1, lastRead: null, skimmed: false),
+      ...?bookHistory[p.reference],
+    };
+    final bookSummary = useMemoized(() {
+      final sources = {
+        for (final section in bookHistory.entries)
+          for (final entry in section.value.entries)
+            if (entry.value.count > 0) (section.key, entry.key),
+        for (final row in records)
+          if (row['kind'] == 'coverage' &&
+              row['book'] == p.bookKey &&
+              row['ref'] != p.reference)
+            for (final index
+                in (row['segments'] as List? ?? []).whereType<int>())
+              (row['ref'], index),
+        for (final index in read) (p.reference, index),
+      };
+      final passes = sources.fold<int>(
+        0,
+        (total, source) =>
+            total + (bookHistory[source.$1]?[source.$2]?.count ?? 1),
+      );
+      return t.bookReadingTotal(sources: sources.length, passes: passes);
+    }, [records, p.reference, n, t]);
     final coverage = sectionCoverage(records, p.reference);
     final partial =
         records
@@ -589,6 +702,27 @@ class _Reading extends HookConsumerWidget {
     final settled = useRef<VoidCallback?>(null);
     final lastWritten = useRef<String?>(null);
     final geometry = useRef<Object?>(null);
+    final wordCounts = useMemoized(
+      () => [
+        for (var i = 0; i < n; i++)
+          [
+            if (lang != Language.english && i < p.hebrew.length) p.hebrew[i],
+            if (lang != Language.hebrew && i < p.english.length) p.english[i],
+          ].fold(
+            0,
+            (sum, text) => sum + RegExp(r'\S+').allMatches(text).length,
+          ),
+      ],
+      [p, lang],
+    );
+    void stopTracking() {
+      started.value.clear();
+      scrollDelta.value = 0;
+    }
+
+    void noteJump(int from, int to) {
+      if (from + 1 < to) lastJump.value = (from: from, to: to);
+    }
 
     RenderEditable? editableAt(int i, bool english) {
       if (i < 0 || i >= textKeys.length) return null;
@@ -606,6 +740,34 @@ class _Reading extends HookConsumerWidget {
       if (object != null) visit(object);
       return found;
     }
+
+    List<RenderEditable> sourceEditors(int index) => [
+      for (final english in [false, true])
+        if (editableAt(index, english) case final editable?)
+          if (editable.hasSize &&
+              (editable.text?.toPlainText().trim().isNotEmpty ?? false))
+            editable,
+    ];
+
+    double? horizonY() {
+      final box = viewport.currentContext?.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return null;
+      return box
+          .localToGlobal(Offset(0, box.size.height * readingLine.value))
+          .dy;
+    }
+
+    double firstLineY(RenderEditable editable) => editable
+        .localToGlobal(
+          editable
+              .getLocalRectForCaret(
+                TextPosition(
+                  offset: readingWordStart(editable.text!.toPlainText(), 0),
+                ),
+              )
+              .center,
+        )
+        .dy;
 
     void showFocus(Json saved, RenderEditable? editable) {
       final text = editable?.text?.toPlainText() ?? '';
@@ -640,22 +802,17 @@ class _Reading extends HookConsumerWidget {
 
     void captureAnchor() {
       if (restoring.value) return;
-      final box = viewport.currentContext?.findRenderObject() as RenderBox?;
-      if (box == null || !box.hasSize) return;
-      final y = box
-          .localToGlobal(Offset(0, box.size.height * readingLine.value))
-          .dy;
-      var english = lang == Language.english;
-      var editable = editableAt(current.value, english);
+      final y = horizonY();
+      if (y == null) return;
+      final editors = sourceEditors(current.value);
+      if (editors.isEmpty) return;
       // In bilingual mode the reading line can be in either language.
-      final en = editableAt(current.value, true);
-      if (en != null && en.localToGlobal(Offset.zero).dy <= y) {
-        editable = en;
-        english = true;
-      }
-      editable ??= editableAt(current.value, !english);
-      if (editable == null || !editable.hasSize) return;
-      english = editable == en;
+      final editable =
+          editors
+              .where((e) => e.localToGlobal(Offset.zero).dy <= y)
+              .lastOrNull ??
+          editors.first;
+      final english = editable == editableAt(current.value, true);
       final point = editable.globalToLocal(
         Offset(
           // Hit inside the visual line, not at its bidi boundary. A hit
@@ -683,32 +840,34 @@ class _Reading extends HookConsumerWidget {
         'index': current.value,
         'wordOffset': offset,
         'english': english,
+        if (point.dy >= editable.size.height) 'pastText': text.length,
       };
       showFocus(anchor.value!, editable);
     }
 
     void restoreAnchor(Json saved) {
       if (!controller.isAttached) return;
+      stopTracking();
       restoring.value = true;
       final i = (saved['index'] as int? ?? start).clamp(0, n - 1);
       controller.jumpTo(index: i, alignment: readingLine.value);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!c.mounted) return;
-        final english = saved['english'] == true;
-        final editable = editableAt(i, english);
-        final box = viewport.currentContext?.findRenderObject() as RenderBox?;
+        final preferred = editableAt(i, saved['english'] == true);
+        final editors = sourceEditors(i);
+        final editable = editors.contains(preferred)
+            ? preferred
+            : editors.firstOrNull;
+        final english = editable == editableAt(i, true);
+        final targetY = horizonY();
         final ctx = textKeys[i][english ? 1 : 0].currentContext;
-        if (editable != null && box != null && ctx != null) {
-          final offset = (saved['wordOffset'] as int? ?? 0).clamp(
-            0,
-            editable.text?.toPlainText().length ?? 0,
-          );
+        final offset =
+            (editable == preferred ? saved['wordOffset'] as int? ?? 0 : 0)
+                .clamp(0, editable?.text?.toPlainText().length ?? 0);
+        if (editable != null && targetY != null && ctx != null) {
           final caret = editable.getLocalRectForCaret(
             TextPosition(offset: offset),
           );
-          final targetY = box
-              .localToGlobal(Offset(0, box.size.height * readingLine.value))
-              .dy;
           final delta = editable.localToGlobal(caret.center).dy - targetY;
           final scrollable = Scrollable.maybeOf(ctx)?.position;
           if (scrollable != null) {
@@ -726,11 +885,23 @@ class _Reading extends HookConsumerWidget {
           restored.value = true;
           // Keep the canonical word, even if a wider line now starts earlier.
           // Repeated rotations must not gradually move the saved position back.
-          anchor.value = saved;
+          final aligned = {
+            'index': i,
+            'wordOffset': offset,
+            'english': english,
+          };
+          anchor.value = aligned;
           if (editable == null) {
             captureAnchor();
           } else {
-            showFocus(saved, editable);
+            showFocus(aligned, editable);
+            if (auto &&
+                !find &&
+                editable == editors.first &&
+                offset == readingWordStart(editable.text!.toPlainText(), 0) &&
+                ((horizonY() ?? 0) - firstLineY(editable)).abs() <= 1) {
+              started.value[i] = WidgetsBinding.instance.currentFrameTimeStamp;
+            }
           }
           settled.value?.call();
         });
@@ -768,8 +939,70 @@ class _Reading extends HookConsumerWidget {
     );
     void scroll(int i) {
       if (controller.isAttached) {
+        noteJump(current.value, i);
+        stopTracking();
+        userScrolling.value = false;
         controller.jumpTo(index: i, alignment: readingLine.value);
       }
+    }
+
+    void startAt(int index) {
+      noteJump(current.value, index);
+      userScrolling.value = false;
+      restoreAnchor({
+        'index': index,
+        'wordOffset': 0,
+        'english': lang == Language.english,
+      });
+    }
+
+    Future<void> openReadingMap() async {
+      final index = await sheet<int>(
+        c,
+        _ReadingMap(
+          passage: p,
+          current: current.value,
+          history: history,
+          read: read,
+          available: wordCounts.map((count) => count > 0).toList(),
+          jump: lastJump.value,
+          bookSummary: bookSummary,
+        ),
+      );
+      if (c.mounted && index != null) startAt(index);
+    }
+
+    Future<void> resetProgress() async {
+      final confirmed = await showDialog<bool>(
+        context: c,
+        builder: (context) => AlertDialog(
+          content: Text(
+            t.resetReadingPrompt(section: he(c) ? p.heReference : p.reference),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(t.cancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(t.resetReading),
+            ),
+          ],
+        ),
+      );
+      if (!c.mounted || confirmed != true) return;
+      stopTracking();
+      await writeLocal(c, ref, (db) async {
+        await resetReadingProgress(db, p);
+        if (!c.mounted) return;
+        celebrationTimer.value?.cancel();
+        celebrationQueue.value.clear();
+        timeline.stop();
+        celebration.value = null;
+        lastJump.value = null;
+        startAt(0);
+      });
     }
 
     useEffect(() {
@@ -782,6 +1015,10 @@ class _Reading extends HookConsumerWidget {
       }
       return null;
     }, [matches, q, scope.value]);
+    useEffect(() {
+      if (!auto || find) stopTracking();
+      return null;
+    }, [auto, find]);
     useEffect(() {
       if (n == 0) return null;
       Timer? timer;
@@ -824,30 +1061,100 @@ class _Reading extends HookConsumerWidget {
                 .toList()
               ..sort((a, b) => a.index.compareTo(b.index));
         if (visible.isEmpty) return;
-        final i = readingLineIndex(visible, n, readingLine.value);
-        if (i == null) return;
+        final i = readingLineIndex(visible, n, readingLine.value) ?? n - 1;
         final previousAnchor = anchor.value;
+        if (programmaticScrolling.value) noteJump(current.value, i);
         if (current.value != i) {
           current.value = i;
           timer?.cancel();
           timer = Timer(const Duration(milliseconds: 400), persist);
         }
-        if (userScrolling.value || anchor.value?['index'] != i) captureAnchor();
+        final delta = scrollDelta.value;
+        scrollDelta.value = 0;
+        if (delta != 0 ||
+            programmaticScrolling.value ||
+            anchor.value?['index'] != i) {
+          captureAnchor();
+        }
         final nextAnchor = anchor.value;
+        final y = horizonY();
+        final bounds = <int, _SourceBounds>{};
+        if (y != null) {
+          for (final item in visible) {
+            final editors = sourceEditors(item.index);
+            if (editors.isEmpty) continue;
+            final last = editors.last;
+            bounds[item.index] = (
+              first: firstLineY(editors.first) - y,
+              last: last.localToGlobal(Offset(0, last.size.height)).dy - y,
+            );
+          }
+        }
+        final previousBounds = sourceBounds.value;
+        sourceBounds.value = bounds;
+        final passes = <int, bool>{};
+        if (auto && !find && delta != 0) {
+          final now = WidgetsBinding.instance.currentFrameTimeStamp;
+          final starts = started.value;
+          for (final index in {...bounds.keys, ...previousBounds.keys}) {
+            final previous = previousBounds[index];
+            final measured = bounds[index];
+            // An item can leave the layout cache during a fling. Translate its
+            // last measured edges by the actual scroll movement in that case.
+            final after =
+                measured ??
+                (first: previous!.first - delta, last: previous.last - delta);
+            final before =
+                previous ??
+                (first: after.first + delta, last: after.last + delta);
+            if (delta < 0) {
+              if (after.first >= -.5) starts.remove(index);
+              continue;
+            }
+            if (before.first >= -.5 && after.first <= .5) {
+              starts.putIfAbsent(index, () => now);
+            }
+            if (starts.containsKey(index) && delta > viewportHeight.value) {
+              starts[index] = null;
+            }
+            if (after.last <= 0 &&
+                before.last > 0 &&
+                starts.containsKey(index)) {
+              final began = starts.remove(index);
+              passes[index] =
+                  began != null &&
+                  (now - began).inMilliseconds >= wordCounts[index] * 70;
+            }
+          }
+        }
+
+        Json intervalEnd(Json point) => {
+          ...point,
+          'wordOffset': point['pastText'] ?? point['wordOffset'],
+        };
         if (auto &&
             !find &&
-            userScrolling.value &&
+            delta > 0 &&
             previousAnchor != null &&
             nextAnchor != null &&
-            (previousAnchor['index'] != nextAnchor['index'] ||
-                previousAnchor['wordOffset'] != nextAnchor['wordOffset'])) {
-          writeLocal(
-            c,
-            ref,
-            (db) => markReadingInterval(db, p, previousAnchor, nextAnchor),
+            (passes.isNotEmpty ||
+                previousAnchor['index'] != nextAnchor['index'] ||
+                previousAnchor['english'] != nextAnchor['english'] ||
+                (intervalEnd(previousAnchor)['wordOffset'] as int) <
+                    (intervalEnd(nextAnchor)['wordOffset'] as int))) {
+          saveReading(
+            (db) => markReadingInterval(
+              db,
+              p,
+              intervalEnd(previousAnchor),
+              intervalEnd(nextAnchor),
+              passes: passes,
+              skipUnobserved: true,
+            ),
+            timed: true,
           );
         }
-        if (userScrolling.value) {
+        if (delta != 0) {
           timer?.cancel();
           timer = Timer(const Duration(milliseconds: 400), persist);
         }
@@ -858,8 +1165,10 @@ class _Reading extends HookConsumerWidget {
         persist();
       };
       final lifecycle = AppLifecycleListener(
-        onPause: persist,
-        onInactive: persist,
+        onInactive: () {
+          stopTracking();
+          persist();
+        },
       );
       positions.itemPositions.addListener(update);
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -872,7 +1181,7 @@ class _Reading extends HookConsumerWidget {
         persist(capture: false);
         settled.value = null;
       };
-    }, [db, auto, p, journalState.hasValue, find]);
+    }, [db, auto, p, journalState.hasValue, find, wordCounts]);
     void move(int delta) {
       if (matches.isEmpty) return;
       cursor.value = (cursor.value + delta) % matches.length;
@@ -897,19 +1206,9 @@ class _Reading extends HookConsumerWidget {
     final selected = matches.isEmpty
         ? null
         : matches[cursor.value.clamp(0, matches.length - 1)];
-    Widget readingControls() => Container(
+    final currentCount = history[current.value]?.count ?? 0;
+    Widget readingControls() => Padding(
       padding: const EdgeInsets.fromLTRB(12, 24, 12, 10),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Theme.of(c).scaffoldBackgroundColor.withValues(alpha: 0),
-            Theme.of(c).scaffoldBackgroundColor.withValues(alpha: .95),
-            Theme.of(c).scaffoldBackgroundColor,
-          ],
-        ),
-      ),
       child: SafeArea(
         top: false,
         child: Column(
@@ -952,6 +1251,22 @@ class _Reading extends HookConsumerWidget {
                             style: const TextStyle(fontSize: 12),
                           ),
                         ),
+                        if (auto || currentCount > 0)
+                          Flexible(
+                            child: Padding(
+                              padding: const EdgeInsetsDirectional.only(
+                                start: 6,
+                              ),
+                              child: Text(
+                                currentCount == 0
+                                    ? t.firstReading
+                                    : t.readTimes(count: currentCount),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            ),
+                          ),
                         if (auto &&
                             (focus.value?['word'] as String? ?? '')
                                 .isNotEmpty) ...[
@@ -1014,10 +1329,13 @@ class _Reading extends HookConsumerWidget {
                           : () {
                               final saved = anchor.value;
                               if (saved != null) {
-                                writeLocal(
-                                  c,
-                                  ref,
-                                  (db) => markReadThrough(db, p, saved),
+                                saveReading(
+                                  (db) => markReadThrough(db, p, {
+                                    ...saved,
+                                    'wordOffset':
+                                        saved['pastText'] ??
+                                        saved['wordOffset'],
+                                  }),
                                 );
                               }
                             },
@@ -1063,6 +1381,16 @@ class _Reading extends HookConsumerWidget {
                               }),
                             ),
                     ),
+                    TextButton(
+                      onPressed: db == null ? null : resetProgress,
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 32),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        textStyle: const TextStyle(fontSize: 12),
+                      ),
+                      child: Text(t.resetReading),
+                    ),
                   ],
                 ),
               ),
@@ -1098,40 +1426,23 @@ class _Reading extends HookConsumerWidget {
                 !userScrolling.value &&
                 !restoring.value) {
               programmaticScrolling.value = true;
+              stopTracking();
             }
             if (notification is UserScrollNotification &&
                 notification.direction != ScrollDirection.idle) {
               userScrolling.value = true;
               programmaticScrolling.value = false;
             }
+            if (notification is ScrollUpdateNotification &&
+                userScrolling.value &&
+                !restoring.value) {
+              scrollDelta.value += notification.scrollDelta ?? 0;
+            }
             if (notification is ScrollEndNotification) {
-              if (userScrolling.value &&
-                  auto &&
-                  !find &&
-                  n > 0 &&
-                  notification.metrics.extentAfter <= 1) {
-                // Include the final visible lines, not a skipped prefix of a
-                // long last passage opened halfway through.
-                final from = anchor.value;
-                if (from != null) {
-                  final english = from['english'] == true;
-                  final texts = english ? p.english : p.hebrew;
-                  writeLocal(
-                    c,
-                    ref,
-                    (db) => markReadingInterval(db, p, from, {
-                      'index': n - 1,
-                      'english': english,
-                      'wordOffset': n <= texts.length ? texts[n - 1].length : 0,
-                    }),
-                  );
-                }
-              }
               // ItemPositionsListener reports after layout, which can be
               // later than ScrollEnd for a short drag or wheel tick.
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (!c.mounted) return;
-                if (programmaticScrolling.value) captureAnchor();
                 settled.value?.call();
                 userScrolling.value = false;
                 programmaticScrolling.value = false;
@@ -1146,7 +1457,7 @@ class _Reading extends HookConsumerWidget {
             initialScrollIndex: current.value,
             initialAlignment: 0,
             padding: inset.copyWith(
-              top: 28,
+              top: viewportHeight.value * readingLine.value,
               bottom: math.max(140, viewportHeight.value * .58),
             ),
             itemCount: n + 1,
@@ -1176,7 +1487,7 @@ class _Reading extends HookConsumerWidget {
                         if (n > 0)
                           TextButton.icon(
                             onPressed: () =>
-                                writeLocal(c, ref, (d) => finishSection(d, p)),
+                                saveReading((db) => finishSection(db, p)),
                             icon: const Icon(Icons.done),
                             label: Text(t.markRead),
                           ),
@@ -1195,7 +1506,6 @@ class _Reading extends HookConsumerWidget {
                 final ranges = readWordRanges(records, p, i, en);
                 final tracked =
                     auto &&
-                    !read.contains(i) &&
                     focus.value?['index'] == i &&
                     (focus.value?['english'] == true) == en;
                 final focusStart = tracked
@@ -1457,9 +1767,16 @@ class _Reading extends HookConsumerWidget {
                 );
               }
 
-              return AnimatedContainer(
+              final event = celebration.value;
+              final motion =
+                  reducedMotion || event?.counts.containsKey(i) != true
+                  ? null
+                  : _SourceReadingMotion(timeline, event!, i);
+              final card = AnimatedContainer(
                 key: ValueKey('passage-$i'),
-                duration: const Duration(milliseconds: 220),
+                duration: reducedMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 220),
                 margin: const EdgeInsets.only(bottom: 16),
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 decoration: BoxDecoration(
@@ -1483,6 +1800,9 @@ class _Reading extends HookConsumerWidget {
                         index: i,
                         read: read.contains(i),
                         skipped: !read.contains(i) && furthestRead > i,
+                        skimmed: history[i]?.skimmed == true,
+                        count: history[i]?.count ?? 0,
+                        motion: motion,
                         current: current.value == i,
                         focus: () {
                           if (!auto ||
@@ -1530,9 +1850,7 @@ class _Reading extends HookConsumerWidget {
                                       ),
                                     ),
                                   );
-                                  writeLocal(
-                                    c,
-                                    ref,
+                                  saveReading(
                                     (db) => setWordsRead(
                                       db,
                                       p,
@@ -1546,9 +1864,7 @@ class _Reading extends HookConsumerWidget {
                                   return;
                                 }
                                 // The passage heading still toggles it all.
-                                writeLocal(
-                                  c,
-                                  ref,
+                                saveReading(
                                   (db) => setSegmentsRead(db, p, [i], null),
                                 );
                               },
@@ -1557,7 +1873,9 @@ class _Reading extends HookConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Row(
+                            Wrap(
+                              spacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 Text(
                                   number(c, i + 1),
@@ -1567,8 +1885,26 @@ class _Reading extends HookConsumerWidget {
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
-                                if (auto && focus.value?['index'] == i) ...[
-                                  const SizedBox(width: 8),
+                                if ((history[i]?.count ?? 0) > 0)
+                                  Text(
+                                    t.readTimes(count: history[i]!.count),
+                                    key: ValueKey('source-reading-count-$i'),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: isDark(c)
+                                          ? _readingTint(history[i]!.count)
+                                          : _readingBlue,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  )
+                                else if (history[i]?.skimmed == true &&
+                                    !read.contains(i))
+                                  Text(
+                                    t.skimmed,
+                                    key: ValueKey('source-skimmed-$i'),
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                                if (auto && focus.value?['index'] == i)
                                   Container(
                                     key: ValueKey('reading-line-badge-$i'),
                                     padding: const EdgeInsets.symmetric(
@@ -1590,7 +1926,6 @@ class _Reading extends HookConsumerWidget {
                                       ),
                                     ),
                                   ),
-                                ],
                               ],
                             ),
                             const SizedBox(height: 6),
@@ -1668,6 +2003,12 @@ class _Reading extends HookConsumerWidget {
                   ),
                 ),
               );
+              return CustomPaint(
+                foregroundPainter: motion == null
+                    ? null
+                    : _ReadingFlare(motion, _readingGold(c), margin: false),
+                child: card,
+              );
             },
           ),
         ),
@@ -1694,9 +2035,11 @@ class _Reading extends HookConsumerWidget {
               ),
             ),
           ),
-        if (n > 0 && auto && !read.contains(current.value))
+        if (n > 0 && auto)
           AnimatedPositionedDirectional(
-            duration: const Duration(milliseconds: 100),
+            duration: reducedMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 100),
             curve: Curves.easeOut,
             start: 35,
             top:
@@ -1723,7 +2066,48 @@ class _Reading extends HookConsumerWidget {
             ),
           ),
         if (n > 0)
-          Positioned(bottom: 0, left: 0, right: 0, child: readingControls()),
+          Positioned(
+            bottom: 0,
+            left: 0,
+            right: 0,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (celebration.value case final event?)
+                  IgnorePointer(
+                    child: _ReadingToast(
+                      event,
+                      reducedMotion ? null : timeline,
+                    ),
+                  ),
+                Stack(
+                  alignment: Alignment.bottomCenter,
+                  children: [
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Theme.of(c).scaffoldBackgroundColor
+                                    .withValues(alpha: 0),
+                                Theme.of(c).scaffoldBackgroundColor
+                                    .withValues(alpha: .95),
+                                Theme.of(c).scaffoldBackgroundColor,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    readingControls(),
+                  ],
+                ),
+              ],
+            ),
+          ),
       ],
     );
     return Column(
@@ -1768,16 +2152,32 @@ class _Reading extends HookConsumerWidget {
             ),
           ),
           Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    bookSummary,
+                    style: Theme.of(c).textTheme.bodySmall,
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey('reading-map'),
+                  tooltip: t.readingMap,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: openReadingMap,
+                  icon: const Icon(Icons.grid_view_rounded, size: 19),
+                ),
+              ],
+            ),
+          ),
+          Padding(
             padding: const EdgeInsets.fromLTRB(20, 2, 20, 10),
-            child: LinearProgressIndicator(
-              key: const ValueKey('chapter-coverage'),
-              value: coverage,
-              minHeight: 2.5,
-              borderRadius: BorderRadius.circular(4),
-              backgroundColor: Theme.of(c).colorScheme.onSurface
-                  .withValues(alpha: .1),
-              color: _readingBlue,
-              semanticsLabel: t.passagesRead(read: read.length, total: n),
+            child: _ReadingProgressBar(
+              coverage: coverage,
+              label: t.passagesRead(read: read.length, total: n),
+              motion: celebration.value == null ? null : timeline,
+              reduced: reducedMotion,
             ),
           ),
         ],

@@ -22,6 +22,8 @@ part 'discovery.dart';
 part 'book_lookup.dart';
 part 'home.dart';
 part 'reader.dart';
+part 'reading_map.dart';
+part 'reading_celebration.dart';
 part 'commentary.dart';
 part 'personal.dart';
 part 'notes.dart';
