@@ -282,6 +282,26 @@ class _Home extends ConsumerWidget {
           () => ref.invalidate(calendar),
         ),
         const SizedBox(height: 20),
+        Row(
+          children: [
+            Expanded(
+              child: _StudyShortcut(
+                title: t.tracker.inline,
+                icon: Icons.notes,
+                open: () => push(c, const _InlineStudy('Genesis 1')),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _StudyShortcut(
+                title: t.tracker.weekShort,
+                icon: Icons.auto_stories_outlined,
+                open: () => push(c, const _WeeklyStudy()),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
         _HomeHeading(t.discover, link: t.allTopics, onTap: () => change(1)),
         const SizedBox(height: 8),
         Wrap(

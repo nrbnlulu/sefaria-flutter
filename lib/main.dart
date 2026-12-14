@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:html/parser.dart' as html;
 import 'package:kosher_dart/kosher_dart.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:sembast/sembast.dart';
@@ -28,6 +29,8 @@ part 'commentary.dart';
 part 'personal.dart';
 part 'notes.dart';
 part 'appearance.dart';
+part 'verse_tracker.dart';
+part 'verse_study.dart';
 
 const navy = Color(0xff1f3a5f),
     paper = Color(0xfff7f3ea),

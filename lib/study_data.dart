@@ -17,7 +17,7 @@ final entries = StreamProvider((ref) async* {
       .onSnapshots(db)
       .map((rows) => rows.map((r) => {...r.value, 'id': r.key}).toList());
 });
-Future<void> putEntry(Database db, String kind, String key, Json fields) =>
+Future<void> putEntry(DatabaseClient db, String kind, String key, Json fields) =>
     journal.record('$kind/$key').put(db, {
       'kind': kind,
       'time': DateTime.now().millisecondsSinceEpoch,
@@ -116,6 +116,9 @@ double sectionCoverage(Iterable<Json> rows, String reference) {
 
 typedef ReadingHistory = ({int count, int? lastRead, bool skimmed});
 typedef ReadingChange = ({Set<int> newlyRead, Map<int, int> passes});
+
+bool timedReadingPass(Duration elapsed, int words) =>
+    elapsed.inMilliseconds >= words * 70;
 
 Map<int, ReadingHistory> readingHistory(Json? row) => {
   if (row?['sources'] case final Map sources)
