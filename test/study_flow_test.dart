@@ -310,7 +310,9 @@ void main() {
           .toPlainText(),
       'וַיְכֻלּוּ',
     );
-    await tester.tap(find.byTooltip(t.bookmarkSource));
+    await tester.tap(find.byTooltip(t.readerMenu));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.bookmarkSource));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'שיעור');
     await tester.enterText(find.byType(TextField).last, 'הערה מקומית');

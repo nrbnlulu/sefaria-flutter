@@ -634,6 +634,30 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	/// he: 'סמנו כוכב ליד התרגומים שתרצו להצמיד.'
 	String get editTargumHint => 'סמנו כוכב ליד התרגומים שתרצו להצמיד.';
 
+	/// he: 'פעולות קריאה'
+	String get readerMenu => 'פעולות קריאה';
+
+	/// he: 'שינוי גובה חלונית הלימוד'
+	String get resizeCompanion => 'שינוי גובה חלונית הלימוד';
+
+	/// he: 'כווץ לשורה אחת'
+	String get companionPeek => 'כווץ לשורה אחת';
+
+	/// he: 'חצי מסך'
+	String get companionHalf => 'חצי מסך';
+
+	/// he: 'כמעט מסך מלא'
+	String get companionFull => 'כמעט מסך מלא';
+
+	/// he: 'נעילה לפסוק'
+	String get pinCompanion => 'נעילה לפסוק';
+
+	/// he: 'חזרה למעקב אחרי הפסוק הנוכחי'
+	String get unpinCompanion => 'חזרה למעקב אחרי הפסוק הנוכחי';
+
+	/// he: 'נעול על $locked · עבור ל$current'
+	String companionLocked({required Object locked, required Object current}) => 'נעול על ${locked} · עבור ל${current}';
+
 	/// he: 'סיום'
 	String get done => 'סיום';
 
@@ -1124,6 +1148,14 @@ extension on Translations {
 			'unpinTargum' => 'הסר מהתרגומים שלי',
 			'pinTargumHint' => 'לחצו על עריכה כדי לבחור את התרגומים שלכם.',
 			'editTargumHint' => 'סמנו כוכב ליד התרגומים שתרצו להצמיד.',
+			'readerMenu' => 'פעולות קריאה',
+			'resizeCompanion' => 'שינוי גובה חלונית הלימוד',
+			'companionPeek' => 'כווץ לשורה אחת',
+			'companionHalf' => 'חצי מסך',
+			'companionFull' => 'כמעט מסך מלא',
+			'pinCompanion' => 'נעילה לפסוק',
+			'unpinCompanion' => 'חזרה למעקב אחרי הפסוק הנוכחי',
+			'companionLocked' => ({required Object locked, required Object current}) => 'נעול על ${locked} · עבור ל${current}',
 			'done' => 'סיום',
 			'selectionNote' => 'הערה',
 			'appearance' => 'מראה',

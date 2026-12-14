@@ -178,7 +178,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip(t.newNote));
+    await tester.tap(find.byTooltip(t.readerMenu));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.newNote));
     await tester.pumpAndSettle();
     expect(find.text(t.newNote), findsOneWidget);
     expect(find.textContaining('חברותא'), findsNothing);
@@ -207,7 +209,9 @@ void main() {
     expect(stored.value['note'], 'הערה על האור');
     expect(stored.value['color'], 2);
     expect(stored.value['group'], 'שיעור שבת');
-    await tester.tap(find.byTooltip(t.myNotes));
+    await tester.tap(find.byTooltip(t.readerMenu));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.myNotes));
     await tester.pumpAndSettle();
     expect(find.text('הערה על האור'), findsOneWidget);
     await tester.tap(find.byType(PopupMenuButton<String>));

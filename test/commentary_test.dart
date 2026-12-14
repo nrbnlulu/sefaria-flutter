@@ -10,7 +10,7 @@ import 'package:sefaria_reader/i18n/strings.g.dart';
 import 'package:sefaria_reader/library.dart';
 import 'package:sefaria_reader/main.dart';
 import 'package:sefaria_reader/study_data.dart';
-import 'package:sembast/sembast_memory.dart';
+import 'package:sembast/sembast_memory.dart' hide Finder;
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 void main() {
@@ -210,37 +210,42 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('verse-0-false-0')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('reading-line')), findsOneWidget);
-      expect(find.text('רש״י על א׳:א׳'), findsOneWidget);
+      expect(find.byKey(const ValueKey('reading-horizon')), findsOneWidget);
+      expect(find.byKey(const ValueKey('reading-line')), findsNothing);
+      final picker = find.byKey(const ValueKey('choose-commentator'));
+      Finder inPicker(String text) =>
+          find.descendant(of: picker, matching: find.text(text));
+      expect(inPicker('רש״י'), findsOneWidget);
+      expect(inPicker('· א׳:א׳'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('next-commentator')));
       await tester.pumpAndSettle();
-      expect(find.text('רמב״ן על א׳:א׳'), findsOneWidget);
+      expect(inPicker('רמב״ן'), findsOneWidget);
       final list = tester.widget<ScrollablePositionedList>(
         find.byKey(const ValueKey('reader-scroll')),
       );
       list.itemScrollController!.jumpTo(index: 2);
       await tester.pumpAndSettle();
-      expect(find.text('רמב״ן על א׳:ג׳'), findsOneWidget);
+      expect(inPicker('· א׳:ג׳'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('no-commentary-on-verse')),
         findsOneWidget,
       );
-      expect(find.text('הפירוש הבא שלו: פסוק ה׳'), findsOneWidget);
+      expect(find.textContaining('הפירוש הבא שלו: פסוק ה׳'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('commentary-follow-toggle')),
         findsNothing,
       );
       list.itemScrollController!.jumpTo(index: 4);
       await tester.pumpAndSettle();
-      expect(find.text('רמב״ן על א׳:ה׳'), findsOneWidget);
+      expect(inPicker('· א׳:ה׳'), findsOneWidget);
       // A real upward drag changes focus and keeps the selected author.
       await tester.drag(
         find.byKey(const ValueKey('reader-scroll')),
-        const Offset(0, 150),
+        const Offset(0, 210),
       );
       await tester.pumpAndSettle();
-      expect(find.text('רמב״ן על א׳:ה׳'), findsNothing);
-      expect(find.textContaining('רמב״ן על א׳:'), findsOneWidget);
+      expect(inPicker('· א׳:ה׳'), findsNothing);
+      expect(inPicker('רמב״ן'), findsOneWidget);
       // Bring the passage into the compact text pane and tap its first line.
       list.itemScrollController!.jumpTo(index: 3);
       await tester.pumpAndSettle();
@@ -249,20 +254,20 @@ void main() {
             const Offset(20, 16),
       );
       await tester.pumpAndSettle();
-      expect(find.text('רמב״ן על א׳:ד׳'), findsOneWidget);
+      expect(inPicker('· א׳:ד׳'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('previous-commentator')));
       await tester.pumpAndSettle();
-      expect(find.text('רש״י על א׳:ד׳'), findsOneWidget);
+      expect(inPicker('רש״י'), findsOneWidget);
       // An older request finishing must never replace a newer focused passage.
       list.itemScrollController!.jumpTo(index: 6);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('רש״י על א׳:ז׳'), findsOneWidget);
+      expect(inPicker('· א׳:ז׳'), findsOneWidget);
       list.itemScrollController!.jumpTo(index: 7);
       await tester.pumpAndSettle();
       pending.complete([ramban]);
       await tester.pumpAndSettle();
-      expect(find.text('רש״י על א׳:ח׳'), findsOneWidget);
+      expect(inPicker('· א׳:ח׳'), findsOneWidget);
       expect(find.text('פירוש רש״י 1'), findsOneWidget);
       await tester.binding.setSurfaceSize(const Size(840, 740));
       await tester.pumpAndSettle();
@@ -361,7 +366,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(ChoiceChip), findsNothing);
       expect(find.text('פירוש קדום 1'), findsOneWidget);
-      expect(find.text('1 מתוך 6'), findsOneWidget);
+      expect(find.text('1/6'), findsOneWidget);
       expect(
         tester
             .widget<IconButton>(
@@ -373,7 +378,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('next-commentator')));
       await tester.pumpAndSettle();
       expect(find.text('פירוש רש״י 1'), findsOneWidget);
-      expect(find.text('2 מתוך 6'), findsOneWidget);
+      expect(find.text('2/6'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('choose-commentator')));
       await tester.pumpAndSettle();
       final rishonim = find.byKey(const ValueKey('commentator-era-RI'));
@@ -408,7 +413,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('commentator-row-מלבי״ם')));
       await tester.pumpAndSettle();
       expect(find.text('פירוש מלבי״ם 1'), findsOneWidget);
-      expect(find.text('4 מתוך 6'), findsOneWidget);
+      expect(find.text('4/6'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('next-commentator')));
       await tester.pumpAndSettle();
       expect(find.text('פירוש מודרני 1'), findsOneWidget);
@@ -507,12 +512,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.widgetWithText(ChoiceChip, 'רמב״ן'), findsNothing);
       expect(find.text('פירוש רמב״ן 1'), findsOneWidget);
-      await tester.ensureVisible(find.widgetWithText(OutlinedButton, t.save));
-      await tester.pumpAndSettle();
-      expect(
-        find.widgetWithText(OutlinedButton, t.save).hitTestable(),
-        findsOneWidget,
-      );
+      expect(find.widgetWithText(OutlinedButton, t.save), findsNothing);
       // Favourites remain in the picker, leaving more room for moving text.
       await tester.tap(find.byKey(const ValueKey('previous-commentator')));
       await tester.pumpAndSettle();
@@ -546,9 +546,11 @@ void main() {
       expect(note['excerpt'], 'פירוש רמב״ן 1');
       expect(note['ref'], 'Genesis 1');
       expect(annotationCommentary(note)?.title, 'רמב״ן on Genesis 1:1:1');
-      await tester.tap(find.byTooltip(t.close));
+      await tester.tap(find.byKey(const ValueKey('companion-collapse')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip(t.myNotes));
+      await tester.tap(find.byTooltip(t.readerMenu));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(t.myNotes));
       await tester.pumpAndSettle();
       expect(find.text('הערה על הרמב״ן'), findsOneWidget);
       await tester.tap(find.byType(PopupMenuButton<String>));
@@ -713,35 +715,63 @@ void main() {
 
     final reader = find.byKey(const ValueKey('reader-scroll'));
     final companion = find.byKey(const ValueKey('live-connections'));
-    final controls = find.byKey(const ValueKey('reading-controls'));
+    final controls = find.byKey(const ValueKey('compact-reader-bar'));
     expect(
       tester.getRect(controls).bottom,
-      lessThan(tester.getRect(reader).top),
+      lessThanOrEqualTo(tester.getRect(reader).top),
     );
     expect(tester.getRect(companion).top, tester.getRect(reader).bottom);
     final controller = tester
         .widget<ScrollablePositionedList>(reader)
         .itemScrollController!;
+    final half = tester.getSize(companion).height;
+    await tester.tap(find.byKey(const ValueKey('companion-handle')));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(companion).height, greaterThan(half));
+    await tester.tap(find.byKey(const ValueKey('companion-collapse')));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(companion).height, lessThan(half));
+    expect(find.text('נוסח ירושלמי 1'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('companion-handle')));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(companion).height, half);
+    await tester.tap(find.byKey(const ValueKey('companion-pin')));
+    await tester.pumpAndSettle();
     controller.jumpTo(index: 1);
+    await tester.pumpAndSettle();
+    expect(find.text('נוסח ירושלמי 1'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('companion-follow-current')));
     await tester.pumpAndSettle();
     expect(find.text('נוסח ירושלמי 1'), findsNothing);
     expect(
-      find.text(t.noTargumOnVerse(author: 'ירושלמי', verse: 'ב׳')),
+      find.textContaining(t.noTargumOnVerse(author: 'ירושלמי', verse: 'ב׳')),
       findsOneWidget,
     );
-    expect(find.text(t.nextTargumOnVerse(verse: 'ג׳')), findsOneWidget);
+    expect(
+      find.textContaining(t.nextTargumOnVerse(verse: 'ג׳')),
+      findsOneWidget,
+    );
     controller.jumpTo(index: 2);
     await tester.pumpAndSettle();
     expect(find.text('נוסח ירושלמי 3'), findsOneWidget);
-    await tester.tap(find.text(t.commentaries));
+    await tester.tap(find.bySemanticsIdentifier('companion-tab-0'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(t.translations));
+    await tester.tap(find.bySemanticsIdentifier('companion-tab-1'));
     await tester.pumpAndSettle();
     expect(find.text('נוסח ירושלמי 3'), findsOneWidget);
     await tester.binding.setSurfaceSize(const Size(840, 740));
     await tester.pumpAndSettle();
     expect(tester.getRect(companion).top, tester.getRect(reader).bottom);
-    expect(find.text('נוסח ירושלמי 3'), findsOneWidget);
+    expect(
+      find.text('נוסח ירושלמי 3'),
+      findsOneWidget,
+      reason: tester
+          .widgetList<Text>(
+            find.descendant(of: companion, matching: find.byType(Text)),
+          )
+          .map((text) => text.data)
+          .join(' | '),
+    );
     expect(tester.takeException(), isNull);
     await tester.pump(const Duration(milliseconds: 500));
   });

@@ -236,6 +236,14 @@ class TranslationsEn with BaseTranslations<AppLocale, Translations> implements T
 	@override String get unpinTargum => 'Remove from my translations';
 	@override String get pinTargumHint => 'Tap Edit to choose your translations.';
 	@override String get editTargumHint => 'Star the translations you want to pin.';
+	@override String get readerMenu => 'Reading actions';
+	@override String get resizeCompanion => 'Resize study pane';
+	@override String get companionPeek => 'Collapse to one line';
+	@override String get companionHalf => 'Half screen';
+	@override String get companionFull => 'Nearly full screen';
+	@override String get pinCompanion => 'Pin to this passage';
+	@override String get unpinCompanion => 'Follow the current passage';
+	@override String companionLocked({required Object locked, required Object current}) => 'Pinned to ${locked} · Go to ${current}';
 	@override String get done => 'Done';
 	@override String get selectionNote => 'Note';
 	@override String get appearance => 'Appearance';
@@ -578,6 +586,14 @@ extension on TranslationsEn {
 			'unpinTargum' => 'Remove from my translations',
 			'pinTargumHint' => 'Tap Edit to choose your translations.',
 			'editTargumHint' => 'Star the translations you want to pin.',
+			'readerMenu' => 'Reading actions',
+			'resizeCompanion' => 'Resize study pane',
+			'companionPeek' => 'Collapse to one line',
+			'companionHalf' => 'Half screen',
+			'companionFull' => 'Nearly full screen',
+			'pinCompanion' => 'Pin to this passage',
+			'unpinCompanion' => 'Follow the current passage',
+			'companionLocked' => ({required Object locked, required Object current}) => 'Pinned to ${locked} · Go to ${current}',
 			'done' => 'Done',
 			'selectionNote' => 'Note',
 			'appearance' => 'Appearance',
