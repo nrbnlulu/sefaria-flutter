@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:hooks_riverpod/misc.dart' show FutureProviderFamily;
 import 'package:html/parser.dart' as html;
 import 'package:http/http.dart' as http;
 import 'package:sembast/sembast.dart';
@@ -290,12 +291,33 @@ Map<String, List<String>> commentaryGroups(List<Commentary> items) {
   return groups;
 }
 
-List<Commentary> parseCommentaries(Uint8List bytes) {
-  final links = jsonDecode(utf8.decode(bytes)) as List;
-  return _parseCommentaryLinks(links);
-}
+List<Commentary> parseCommentaries(Uint8List bytes, {bool targum = false}) =>
+    _parseCommentaryLinks(_commentaryLinks(bytes, targum), targum: targum);
 
-List<Commentary> _parseCommentaryLinks(List links) {
+bool _isTargum(Map link) =>
+    link['type'] == 'targum' || link['category'] == 'Targum';
+
+Commentary? parseTargumLink(Map link) =>
+    _isTargum(link) ? _parseCommentaryLink(link, targum: true) : null;
+
+List<Map> _commentaryLinks(Uint8List bytes, bool targum) =>
+    (jsonDecode(utf8.decode(bytes)) as List)
+        .whereType<Map>()
+        .where(
+          (link) => targum
+              ? _isTargum(link)
+              : !_isTargum(link) &&
+                    (link['type'] == 'commentary' ||
+                        link['category'] == 'Commentary'),
+        )
+        .toList();
+
+List<Commentary> _parseCommentaryLinks(
+  List<Map> links, {
+  required bool targum,
+}) => [for (final link in links) _parseCommentaryLink(link, targum: targum)];
+
+Commentary _parseCommentaryLink(Map link, {required bool targum}) {
   String plain(dynamic value) {
     if (value is List) {
       return value.map(plain).where((s) => s.isNotEmpty).join('\n');
@@ -303,38 +325,37 @@ List<Commentary> _parseCommentaryLinks(List links) {
     return value is String ? html.parseFragment(value).text?.trim() ?? '' : '';
   }
 
-  return [
-    for (final link in links.whereType<Map>())
-      if (link['type'] == 'commentary' || link['category'] == 'Commentary')
-        (
-          title: link['sourceRef'] as String,
-          heTitle: (link['sourceHeRef'] ?? link['sourceRef']) as String,
-          hebrew: plain(link['he']),
-          english: plain(link['text']),
-          author:
-              link['collectiveTitle']?['en'] ??
-              link['index_title'] ??
-              link['sourceRef'],
-          heAuthor:
-              link['collectiveTitle']?['he'] ??
-              link['heTitle'] ??
-              link['sourceHeRef'] ??
-              link['sourceRef'],
-          period: link['compDate'] is List
-              ? (link['compDate'] as List).join('–')
-              : '',
-          periodStart: link['compDate'] is List
-              ? (link['compDate'] as List)
-                    .whereType<num>()
-                    .where((year) => year.isFinite)
-                    .fold<num?>(null, (earliest, year) {
-                      return earliest == null || year < earliest
-                          ? year
-                          : earliest;
-                    })
-              : null,
-        ),
-  ];
+  return (
+    title: link['sourceRef'] as String,
+    heTitle: (link['sourceHeRef'] ?? link['sourceRef']) as String,
+    hebrew: plain(link['he']),
+    english: plain(link['text']),
+    author:
+        link['collectiveTitle']?['en'] ??
+        link['index_title'] ??
+        (targum
+            ? (link['sourceRef'] as String).replaceFirst(
+                RegExp(r',? \d\S*$'),
+                '',
+              )
+            : link['sourceRef']),
+    heAuthor:
+        link['collectiveTitle']?['he'] ??
+        link['heTitle'] ??
+        link['sourceHeRef'] ??
+        link['sourceRef'],
+    period: link['compDate'] is List
+        ? (link['compDate'] as List).join('–')
+        : '',
+    periodStart: link['compDate'] is List
+        ? (link['compDate'] as List)
+              .whereType<num>()
+              .where((year) => year.isFinite)
+              .fold<num?>(null, (earliest, year) {
+                return earliest == null || year < earliest ? year : earliest;
+              })
+        : null,
+  );
 }
 
 /// Chapter-wide availability, without downloading every commentary's text.
@@ -351,12 +372,13 @@ class SectionCommentaries {
   }
 }
 
-SectionCommentaries parseSectionCommentaries(Uint8List bytes, String section) {
-  final links = (jsonDecode(utf8.decode(bytes)) as List)
-      .whereType<Map>()
-      .where((l) => l['type'] == 'commentary' || l['category'] == 'Commentary')
-      .toList();
-  final items = _parseCommentaryLinks(links);
+SectionCommentaries parseSectionCommentaries(
+  Uint8List bytes,
+  String section, {
+  bool targum = false,
+}) {
+  final links = _commentaryLinks(bytes, targum);
+  final items = _parseCommentaryLinks(links, targum: targum);
   final verses = <String, Set<int>>{};
   final prefix = '$section:';
   for (var i = 0; i < links.length; i++) {
@@ -376,25 +398,45 @@ SectionCommentaries parseSectionCommentaries(Uint8List bytes, String section) {
   return SectionCommentaries(commentatorList(items), verses);
 }
 
-final sectionCommentaries = FutureProvider.autoDispose
-    .family<SectionCommentaries, String>((ref, section) async {
-      final bytes = await _get(
-        ref.watch(_client),
-        Uri.https('www.sefaria.org', '/api/links/$section', {'with_text': '0'}),
-      );
-      return compute((data) => parseSectionCommentaries(data, section), bytes);
-    });
-
-final commentaries = FutureProvider.autoDispose
-    .family<List<Commentary>, String>((ref, source) async {
-      final uri = Uri(
+Future<Uint8List> _getLinks(Ref ref, String source, {required bool withText}) =>
+    _get(
+      ref.watch(_client),
+      Uri(
         scheme: 'https',
         host: 'www.sefaria.org',
         pathSegments: ['api', 'links', source],
-        queryParameters: {'with_text': '1'},
-      );
-      return compute(parseCommentaries, await _get(ref.watch(_client), uri));
-    });
+        queryParameters: {'with_text': withText ? '1' : '0'},
+      ),
+    );
+
+FutureProviderFamily<SectionCommentaries, String> _sectionCommentaries({
+  required bool targum,
+}) => FutureProvider.autoDispose.family<SectionCommentaries, String>((
+  ref,
+  section,
+) async {
+  final bytes = await _getLinks(ref, section, withText: false);
+  return compute(
+    (data) => parseSectionCommentaries(data, section, targum: targum),
+    bytes,
+  );
+});
+
+final sectionCommentaries = _sectionCommentaries(targum: false);
+final sectionTargums = _sectionCommentaries(targum: true);
+
+FutureProviderFamily<List<Commentary>, String> _verseCommentaries({
+  required bool targum,
+}) => FutureProvider.autoDispose.family<List<Commentary>, String>((
+  ref,
+  source,
+) async {
+  final bytes = await _getLinks(ref, source, withText: true);
+  return compute((data) => parseCommentaries(data, targum: targum), bytes);
+});
+
+final commentaries = _verseCommentaries(targum: false);
+final targums = _verseCommentaries(targum: true);
 
 final passage = FutureProvider.autoDispose.family<Passage, String>((
   ref,

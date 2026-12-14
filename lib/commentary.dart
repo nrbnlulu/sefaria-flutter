@@ -59,6 +59,7 @@ class _CommentaryReading extends HookConsumerWidget {
     this.available = const [],
     this.status,
     this.onAlongside,
+    required this.targum,
   });
   final List<Commentary> items;
   final Passage p;
@@ -69,6 +70,7 @@ class _CommentaryReading extends HookConsumerWidget {
   final List<Commentary> available;
   final Widget? status;
   final VoidCallback? onAlongside;
+  final bool targum;
 
   @override
   Widget build(BuildContext c, WidgetRef ref) {
@@ -80,6 +82,10 @@ class _CommentaryReading extends HookConsumerWidget {
         .where((item) => item.author == current.author)
         .toList();
     final t = c.t;
+    final name = _commentatorName(c, current);
+    final verse = he(c)
+        ? '${p.heReference.split(' ').last}:${number(c, index + 1)}'
+        : p.segmentRef(index);
     const actionStyle = ButtonStyle(
       padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
     );
@@ -89,6 +95,7 @@ class _CommentaryReading extends HookConsumerWidget {
         _CommentatorPicker(
           items: [...available, ...items],
           active: current.author,
+          targum: targum,
           label: he(c)
               ? '${p.heReference}:${number(c, index + 1)}'
               : p.segmentRef(index),
@@ -107,7 +114,7 @@ class _CommentaryReading extends HookConsumerWidget {
             children: [
               IconButton.outlined(
                 key: const ValueKey('previous-commentator'),
-                tooltip: t.previousCommentator,
+                tooltip: targum ? t.previousTargum : t.previousCommentator,
                 onPressed: currentIndex == 0
                     ? null
                     : () => select(authors[currentIndex - 1].author),
@@ -139,12 +146,12 @@ class _CommentaryReading extends HookConsumerWidget {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    t.commentatorOn(
-                                      author: _commentatorName(c, current),
-                                      source: he(c)
-                                          ? '${p.heReference.split(' ').last}:${number(c, index + 1)}'
-                                          : p.segmentRef(index),
-                                    ),
+                                    targum
+                                        ? '$name · $verse'
+                                        : t.commentatorOn(
+                                            author: name,
+                                            source: verse,
+                                          ),
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: serif.copyWith(fontSize: 21),
@@ -182,7 +189,7 @@ class _CommentaryReading extends HookConsumerWidget {
               ),
               IconButton.outlined(
                 key: const ValueKey('next-commentator'),
-                tooltip: t.nextCommentator,
+                tooltip: targum ? t.nextTargum : t.nextCommentator,
                 onPressed: currentIndex == authors.length - 1
                     ? null
                     : () => select(authors[currentIndex + 1].author),
@@ -272,9 +279,11 @@ class _CommentatorPicker extends HookConsumerWidget {
     required this.items,
     required this.active,
     required this.label,
+    required this.targum,
   });
   final List<Commentary> items;
   final String active, label;
+  final bool targum;
 
   @override
   Widget build(BuildContext c, WidgetRef ref) {
@@ -287,6 +296,7 @@ class _CommentatorPicker extends HookConsumerWidget {
     final groups = commentaryGroups(items);
     final pins = ref.watch(pinnedCommentators);
     final t = c.t;
+    final favorites = targum ? t.myTargums : t.myCommentators;
     final rows = <({String era, String? author})>[];
     final counts = <String, int>{};
     for (final group in groups.entries) {
@@ -331,7 +341,9 @@ class _CommentatorPicker extends HookConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      t.commentatorsOn(count: authors.length),
+                      targum
+                          ? t.targumsOn(count: authors.length)
+                          : t.commentatorsOn(count: authors.length),
                       style: TextStyle(
                         fontSize: 12,
                         color: tone(c, _homeMuted),
@@ -355,7 +367,7 @@ class _CommentatorPicker extends HookConsumerWidget {
             key: const ValueKey('commentator-search'),
             controller: input,
             decoration: InputDecoration(
-              hintText: t.searchCommentator,
+              hintText: targum ? t.searchTargum : t.searchCommentator,
               prefixIcon: const Icon(Icons.search),
               suffixIcon: query.isEmpty
                   ? null
@@ -377,7 +389,7 @@ class _CommentatorPicker extends HookConsumerWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        t.myCommentators,
+                        favorites,
                         style: const TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 12,
@@ -402,8 +414,8 @@ class _CommentatorPicker extends HookConsumerWidget {
                 else
                   Text(
                     editing.value
-                        ? t.editCommentatorHint
-                        : t.pinCommentatorHint,
+                        ? (targum ? t.editTargumHint : t.editCommentatorHint)
+                        : (targum ? t.pinTargumHint : t.pinCommentatorHint),
                     style: TextStyle(fontSize: 12, color: tone(c, _homeMuted)),
                   ),
               ],
@@ -412,7 +424,7 @@ class _CommentatorPicker extends HookConsumerWidget {
         const Divider(height: 1),
         Expanded(
           child: rows.isEmpty
-              ? empty(t.noCommentatorMatches)
+              ? empty(targum ? t.noResults : t.noCommentatorMatches)
               : ListView.builder(
                   key: ValueKey('commentator-results-$query'),
                   itemCount: rows.length,
@@ -496,8 +508,10 @@ class _CommentatorPicker extends HookConsumerWidget {
                               IconButton(
                                 key: ValueKey('pin-commentator-${item.author}'),
                                 tooltip: pinned
-                                    ? t.unpinCommentator
-                                    : t.pinCommentator,
+                                    ? (targum
+                                          ? t.unpinTargum
+                                          : t.unpinCommentator)
+                                    : (targum ? t.pinTargum : t.pinCommentator),
                                 onPressed: () => togglePin(item),
                                 icon: Icon(
                                   pinned ? Icons.star : Icons.star_border,
@@ -513,7 +527,7 @@ class _CommentatorPicker extends HookConsumerWidget {
                                   Icons.star,
                                   size: 18,
                                   color: tone(c, amber),
-                                  semanticLabel: t.myCommentators,
+                                  semanticLabel: favorites,
                                 ),
                               ),
                           ],

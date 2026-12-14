@@ -145,7 +145,7 @@ void main() {
   );
 
   testWidgets(
-    'live panel follows, retains author through gaps, locks and returns',
+    'live panel follows the reading line and retains the author through gaps',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -226,32 +226,13 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('הפירוש הבא שלו: פסוק ה׳'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('commentary-follow-toggle')));
-      await tester.pumpAndSettle();
       expect(
-        (tester
-                    .widget<AnimatedContainer>(
-                      find.byKey(const ValueKey('passage-2')),
-                    )
-                    .decoration
-                as BoxDecoration)
-            .color,
-        const Color(0xfff1ebdd),
+        find.byKey(const ValueKey('commentary-follow-toggle')),
+        findsNothing,
       );
       list.itemScrollController!.jumpTo(index: 4);
       await tester.pumpAndSettle();
-      expect(find.text(t.lockedToVerse), findsOneWidget);
-      expect(find.text('רמב״ן על א׳:ג׳'), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('commentary-show-current')),
-        findsOneWidget,
-      );
-      // Both the locked verse and the current focus have distinct shading.
-      await tester.tap(find.byKey(const ValueKey('commentary-show-current')));
-      await tester.pumpAndSettle();
       expect(find.text('רמב״ן על א׳:ה׳'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('commentary-follow-toggle')));
-      await tester.pumpAndSettle();
       // A real upward drag changes focus and keeps the selected author.
       await tester.drag(
         find.byKey(const ValueKey('reader-scroll')),
@@ -260,8 +241,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('רמב״ן על א׳:ה׳'), findsNothing);
       expect(find.textContaining('רמב״ן על א׳:'), findsOneWidget);
-      // Bring the passage into the compact text pane and tap its first line;
-      // its center can now sit behind the floating reading controls.
+      // Bring the passage into the compact text pane and tap its first line.
       list.itemScrollController!.jumpTo(index: 3);
       await tester.pumpAndSettle();
       await tester.tapAt(
@@ -590,13 +570,32 @@ void main() {
     },
   );
 
-  testWidgets('translations omit English and related loading stays compact', (
+  testWidgets('translations open inline and follow the reading position', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final db = await newDatabaseFactoryMemory().openDatabase('translations');
     final response = Completer<Map>();
+    Map<String, dynamic> targum(String author, String name, int verse) => {
+      'category': 'Targum',
+      'type': 'targum',
+      'sourceRef': '$author Genesis 1:$verse',
+      'sourceHeRef': '$name, בראשית א׳:$verse',
+      'collectiveTitle': {'en': author, 'he': name},
+      'anchorRef': 'Genesis 1:$verse',
+      'compDate': [author == 'Onkelos' ? 100 : 400],
+      'he': '<b>נוסח</b> $name $verse',
+      'text': 'English translation $verse',
+    };
+    final links = [
+      for (var verse = 1; verse <= 4; verse++) ...[
+        targum('Onkelos', 'אונקלוס', verse),
+        if (verse != 2) targum('Jerusalem', 'ירושלמי', verse),
+      ],
+      link('Rashi'),
+    ];
+    final sectionBytes = Uint8List.fromList(utf8.encode(jsonEncode(links)));
     addTearDown(() {
       if (!response.isCompleted) response.complete({'links': [], 'topics': []});
     });
@@ -610,7 +609,10 @@ void main() {
               (_) async => Passage(
                 'Genesis 1',
                 ['After two years, Pharaoh dreamed…'],
-                ['טקסט לדוגמה'],
+                List.generate(
+                  4,
+                  (i) => 'פסוק ${i + 1} — טקסט ארוך לקריאה ולגלילה. ' * 2,
+                ),
                 '',
                 null,
                 null,
@@ -619,9 +621,33 @@ void main() {
                 '',
               ),
             ),
-            commentaries('Genesis 1:1').overrideWith((_) async => []),
+            for (var verse = 1; verse <= 4; verse++) ...[
+              commentaries('Genesis 1:$verse').overrideWith((_) async => []),
+              targums('Genesis 1:$verse').overrideWith(
+                (_) async => parseCommentaries(
+                  Uint8List.fromList(
+                    utf8.encode(
+                      jsonEncode([
+                        ...links.where(
+                          (link) => link['anchorRef'] == 'Genesis 1:$verse',
+                        ),
+                        link('Rashi'),
+                      ]),
+                    ),
+                  ),
+                  targum: true,
+                ),
+              ),
+            ],
             sectionCommentaries('Genesis 1')
                 .overrideWith((_) async => const SectionCommentaries([], {})),
+            sectionTargums('Genesis 1').overrideWith(
+              (_) async => parseSectionCommentaries(
+                sectionBytes,
+                'Genesis 1',
+                targum: true,
+              ),
+            ),
             related('Genesis 1:1').overrideWith((_) => response.future),
           ],
           child: MaterialApp(
@@ -635,7 +661,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('טקסט לדוגמה'));
+    await tester.tap(find.byKey(const ValueKey('verse-0-false-0')));
     await tester.pumpAndSettle();
     await tester.tap(find.text(t.sources));
     await tester.pump();
@@ -656,12 +682,7 @@ void main() {
     );
     response.complete({
       'links': [
-        {
-          'category': 'Targum',
-          'type': 'targum',
-          'sourceRef': 'Onkelos Genesis 1:1',
-          'sourceHeRef': 'תרגום אונקלוס על בראשית א׳:א׳',
-        },
+        targum('Onkelos', 'אונקלוס', 1),
         {
           'category': 'Midrash',
           'sourceRef': 'Bereshit Rabbah 1:1',
@@ -671,12 +692,58 @@ void main() {
       'topics': [],
     });
     await tester.pumpAndSettle();
-    await tester.tap(find.text('תרגומים'));
+    await tester.tap(find.text('אונקלוס, בראשית א׳:1'));
     await tester.pumpAndSettle();
-    expect(find.text('תרגום אונקלוס על בראשית א׳:א׳'), findsOneWidget);
+    expect(find.byType(ReaderPage), findsOneWidget);
+    expect(find.text('נוסח אונקלוס 1'), findsOneWidget);
     expect(find.text('בראשית רבה א׳:א׳'), findsNothing);
     expect(find.textContaining('After two years'), findsNothing);
+    expect(find.textContaining('English translation'), findsNothing);
+    expect(find.textContaining('Rashi'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('commentary-follow-toggle')),
+      findsNothing,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('choose-commentator')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('commentator-row-Jerusalem')));
+    await tester.pumpAndSettle();
+    expect(find.text('נוסח ירושלמי 1'), findsOneWidget);
+
+    final reader = find.byKey(const ValueKey('reader-scroll'));
+    final companion = find.byKey(const ValueKey('live-connections'));
+    final controls = find.byKey(const ValueKey('reading-controls'));
+    expect(
+      tester.getRect(controls).bottom,
+      lessThan(tester.getRect(reader).top),
+    );
+    expect(tester.getRect(companion).top, tester.getRect(reader).bottom);
+    final controller = tester
+        .widget<ScrollablePositionedList>(reader)
+        .itemScrollController!;
+    controller.jumpTo(index: 1);
+    await tester.pumpAndSettle();
+    expect(find.text('נוסח ירושלמי 1'), findsNothing);
+    expect(
+      find.text(t.noTargumOnVerse(author: 'ירושלמי', verse: 'ב׳')),
+      findsOneWidget,
+    );
+    expect(find.text(t.nextTargumOnVerse(verse: 'ג׳')), findsOneWidget);
+    controller.jumpTo(index: 2);
+    await tester.pumpAndSettle();
+    expect(find.text('נוסח ירושלמי 3'), findsOneWidget);
+    await tester.tap(find.text(t.commentaries));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(t.translations));
+    await tester.pumpAndSettle();
+    expect(find.text('נוסח ירושלמי 3'), findsOneWidget);
+    await tester.binding.setSurfaceSize(const Size(840, 740));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(companion).top, tester.getRect(reader).bottom);
+    expect(find.text('נוסח ירושלמי 3'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(milliseconds: 500));
   });
 
   testWidgets('a Hebrew source opens its own commentary', (tester) async {

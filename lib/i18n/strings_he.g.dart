@@ -550,12 +550,6 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	/// he: 'פתוח'
 	String get currentCommentator => 'פתוח';
 
-	/// he: 'עוקב אחרי הגלילה'
-	String get followingScroll => 'עוקב אחרי הגלילה';
-
-	/// he: 'נעול לפסוק'
-	String get lockedToVerse => 'נעול לפסוק';
-
 	/// he: 'קו הקריאה'
 	String get readingLine => 'קו הקריאה';
 
@@ -570,9 +564,6 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 
 	/// he: 'אין פירוש נוסף שלו בפרק זה.'
 	String get noLaterComment => 'אין פירוש נוסף שלו בפרק זה.';
-
-	/// he: 'אתם בפסוק $verse — הצג אותו'
-	String showCurrentVerse({required Object verse}) => 'אתם בפסוק ${verse} — הצג אותו';
 
 	/// he: 'בודק היכן נמצא הפירוש הבא…'
 	String get checkingCommentary => 'בודק היכן נמצא הפירוש הבא…';
@@ -600,6 +591,48 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 
 	/// he: 'אין מפרש בשם הזה על הפסוק. נסו לחפש בכל הספרייה.'
 	String get noCommentatorMatches => 'אין מפרש בשם הזה על הפסוק. נסו לחפש בכל הספרייה.';
+
+	/// he: 'חיפוש תרגום'
+	String get searchTargum => 'חיפוש תרגום';
+
+	/// he: 'התרגומים שלי'
+	String get myTargums => 'התרגומים שלי';
+
+	/// he: 'התרגום הקודם'
+	String get previousTargum => 'התרגום הקודם';
+
+	/// he: 'התרגום הבא'
+	String get nextTargum => 'התרגום הבא';
+
+	/// he: '$count תרגומים על'
+	String targumsOn({required Object count}) => '${count} תרגומים על';
+
+	/// he: 'אין תרגומים על הקטע הזה.'
+	String get noTargums => 'אין תרגומים על הקטע הזה.';
+
+	/// he: 'אין טקסט של $author בפסוק $verse.'
+	String noTargumOnVerse({required Object author, required Object verse}) => 'אין טקסט של ${author} בפסוק ${verse}.';
+
+	/// he: 'התרגום הבא מופיע בפסוק $verse.'
+	String nextTargumOnVerse({required Object verse}) => 'התרגום הבא מופיע בפסוק ${verse}.';
+
+	/// he: 'אין טקסט נוסף בתרגום הזה בהמשך הפרק.'
+	String get noLaterTargum => 'אין טקסט נוסף בתרגום הזה בהמשך הפרק.';
+
+	/// he: 'מחפש את הפסוק הבא בתרגום…'
+	String get checkingTargum => 'מחפש את הפסוק הבא בתרגום…';
+
+	/// he: 'הוסף לתרגומים שלי'
+	String get pinTargum => 'הוסף לתרגומים שלי';
+
+	/// he: 'הסר מהתרגומים שלי'
+	String get unpinTargum => 'הסר מהתרגומים שלי';
+
+	/// he: 'לחצו על עריכה כדי לבחור את התרגומים שלכם.'
+	String get pinTargumHint => 'לחצו על עריכה כדי לבחור את התרגומים שלכם.';
+
+	/// he: 'סמנו כוכב ליד התרגומים שתרצו להצמיד.'
+	String get editTargumHint => 'סמנו כוכב ליד התרגומים שתרצו להצמיד.';
 
 	/// he: 'סיום'
 	String get done => 'סיום';
@@ -1063,14 +1096,11 @@ extension on Translations {
 			'commentatorPosition' => ({required Object position, required Object total}) => '${position} מתוך ${total}',
 			'commentatorsOn' => ({required Object count}) => '${count} מפרשים על',
 			'currentCommentator' => 'פתוח',
-			'followingScroll' => 'עוקב אחרי הגלילה',
-			'lockedToVerse' => 'נעול לפסוק',
 			'readingLine' => 'קו הקריאה',
 			'commentatorOn' => ({required Object author, required Object source}) => '${author} על ${source}',
 			'noCommentOnVerse' => ({required Object author, required Object verse}) => 'ל${author} אין פירוש על פסוק ${verse}.',
 			'nextCommentOnVerse' => ({required Object verse}) => 'הפירוש הבא שלו: פסוק ${verse}',
 			'noLaterComment' => 'אין פירוש נוסף שלו בפרק זה.',
-			'showCurrentVerse' => ({required Object verse}) => 'אתם בפסוק ${verse} — הצג אותו',
 			'checkingCommentary' => 'בודק היכן נמצא הפירוש הבא…',
 			'rishonimSpan' => 'המאות ה־11–15',
 			'acharonimSpan' => 'המאות ה־16–18',
@@ -1080,6 +1110,20 @@ extension on Translations {
 			'pinCommentatorHint' => 'לחצו על עריכה כדי לבחור את המפרשים שלכם.',
 			'editCommentatorHint' => 'סמנו כוכב ליד המפרשים שתרצו להצמיד.',
 			'noCommentatorMatches' => 'אין מפרש בשם הזה על הפסוק. נסו לחפש בכל הספרייה.',
+			'searchTargum' => 'חיפוש תרגום',
+			'myTargums' => 'התרגומים שלי',
+			'previousTargum' => 'התרגום הקודם',
+			'nextTargum' => 'התרגום הבא',
+			'targumsOn' => ({required Object count}) => '${count} תרגומים על',
+			'noTargums' => 'אין תרגומים על הקטע הזה.',
+			'noTargumOnVerse' => ({required Object author, required Object verse}) => 'אין טקסט של ${author} בפסוק ${verse}.',
+			'nextTargumOnVerse' => ({required Object verse}) => 'התרגום הבא מופיע בפסוק ${verse}.',
+			'noLaterTargum' => 'אין טקסט נוסף בתרגום הזה בהמשך הפרק.',
+			'checkingTargum' => 'מחפש את הפסוק הבא בתרגום…',
+			'pinTargum' => 'הוסף לתרגומים שלי',
+			'unpinTargum' => 'הסר מהתרגומים שלי',
+			'pinTargumHint' => 'לחצו על עריכה כדי לבחור את התרגומים שלכם.',
+			'editTargumHint' => 'סמנו כוכב ליד התרגומים שתרצו להצמיד.',
 			'done' => 'סיום',
 			'selectionNote' => 'הערה',
 			'appearance' => 'מראה',

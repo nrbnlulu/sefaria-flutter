@@ -228,38 +228,41 @@ class ReaderPage extends HookConsumerWidget {
           result,
           (data) => asyncBody(
             study,
-            (rows) => _Reading(
-              key: ValueKey(target.value),
-              p: data,
-              initial:
-                  (target.value == reference ? index : null) ??
-                  (data.focus == 0
-                      ? (rows
-                                .where(
-                                  (r) =>
-                                      r['kind'] == 'visit' &&
-                                      r['ref'] == data.reference,
-                                )
-                                .firstOrNull?['index']
-                            as int?)
-                      : null),
-              resume:
-                  (target.value != reference || index == null) &&
-                      data.focus == 0
-                  ? rows
-                        .where(
-                          (r) =>
-                              r['kind'] == 'visit' &&
-                              r['ref'] == data.reference,
-                        )
-                        .firstOrNull
-                  : null,
-              horizon: horizon.value,
-              lang: lang.value,
-              font: font.value,
-              find: find.value,
-              close: () => find.value = false,
-              go: go,
+            (rows) => LayoutBuilder(
+              builder: (_, bounds) => _Reading(
+                key: ValueKey(target.value),
+                compact: bounds.maxWidth <= 600,
+                p: data,
+                initial:
+                    (target.value == reference ? index : null) ??
+                    (data.focus == 0
+                        ? (rows
+                                  .where(
+                                    (r) =>
+                                        r['kind'] == 'visit' &&
+                                        r['ref'] == data.reference,
+                                  )
+                                  .firstOrNull?['index']
+                              as int?)
+                        : null),
+                resume:
+                    (target.value != reference || index == null) &&
+                        data.focus == 0
+                    ? rows
+                          .where(
+                            (r) =>
+                                r['kind'] == 'visit' &&
+                                r['ref'] == data.reference,
+                          )
+                          .firstOrNull
+                    : null,
+                horizon: horizon.value,
+                lang: lang.value,
+                font: font.value,
+                find: find.value,
+                close: () => find.value = false,
+                go: go,
+              ),
             ),
             () => ref.invalidate(entries),
           ),
@@ -556,6 +559,7 @@ class _Reading extends HookConsumerWidget {
     required this.go,
     required this.resume,
     required this.horizon,
+    required this.compact,
   });
   final Passage p;
   final int? initial;
@@ -565,7 +569,7 @@ class _Reading extends HookConsumerWidget {
   final VoidCallback close;
   final ValueChanged<String> go;
   final Json? resume;
-  final bool horizon;
+  final bool horizon, compact;
   @override
   Widget build(BuildContext c, WidgetRef ref) {
     final t = c.t;
@@ -685,8 +689,9 @@ class _Reading extends HookConsumerWidget {
     final cursor = useState(0);
     final page = useState(0);
     final connections = useState(false);
-    final locked = useState<int?>(null);
+    final connectionsTab = useState(0);
     final balanced = useState(false);
+    final stacked = compact || (connections.value && connectionsTab.value == 1);
     final readingLine = useRef(0.0);
     final viewportHeight = useRef(0.0);
     final viewport = useMemoized(GlobalKey.new);
@@ -1197,18 +1202,19 @@ class _Reading extends HookConsumerWidget {
     }
 
     void commentary(int i) {
-      current.value = i;
-      anchor.value = {
-        'index': i,
-        'wordOffset': 0,
-        'english': lang == Language.english,
-      };
-      if (connections.value) return;
+      if (current.value != i) {
+        current.value = i;
+        if (connections.value) {
+          startAt(i);
+        } else {
+          anchor.value = {
+            'index': i,
+            'wordOffset': 0,
+            'english': lang == Language.english,
+          };
+        }
+      }
       connections.value = true;
-      locked.value = null;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (c.mounted) scroll(i);
-      });
     }
 
     final selected = matches.isEmpty
@@ -1216,7 +1222,7 @@ class _Reading extends HookConsumerWidget {
         : matches[cursor.value.clamp(0, matches.length - 1)];
     final currentCount = history[current.value]?.count ?? 0;
     Widget readingControls() => Padding(
-      padding: const EdgeInsets.fromLTRB(12, 24, 12, 10),
+      padding: EdgeInsets.fromLTRB(12, stacked ? 0 : 24, 12, 10),
       child: SafeArea(
         top: false,
         child: Column(
@@ -1225,7 +1231,7 @@ class _Reading extends HookConsumerWidget {
             Material(
               key: const ValueKey('reading-controls'),
               color: tone(c, ivory).withValues(alpha: .97),
-              elevation: 8,
+              elevation: stacked ? 0 : 8,
               shadowColor: Colors.black26,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(28),
@@ -1403,7 +1409,7 @@ class _Reading extends HookConsumerWidget {
                 ),
               ),
             ),
-            if (viewportHeight.value > 300) ...[
+            if (!stacked && viewportHeight.value > 300) ...[
               const SizedBox(height: 8),
               Text(
                 t.markerHint,
@@ -1793,8 +1799,6 @@ class _Reading extends HookConsumerWidget {
                             ? Theme.of(c).colorScheme.onSurface
                                   .withValues(alpha: .025)
                             : null
-                      : locked.value == i
-                      ? tone(c, const Color(0xfff1ebdd))
                       : current.value == i
                       ? tone(c, const Color(0xffe3e8ee))
                       : null,
@@ -2073,7 +2077,7 @@ class _Reading extends HookConsumerWidget {
               ),
             ),
           ),
-        if (n > 0)
+        if (n > 0 && (!stacked || celebration.value != null))
           Positioned(
             bottom: 0,
             left: 0,
@@ -2088,31 +2092,32 @@ class _Reading extends HookConsumerWidget {
                       reducedMotion ? null : timeline,
                     ),
                   ),
-                Stack(
-                  alignment: Alignment.bottomCenter,
-                  children: [
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Theme.of(c).scaffoldBackgroundColor
-                                    .withValues(alpha: 0),
-                                Theme.of(c).scaffoldBackgroundColor
-                                    .withValues(alpha: .95),
-                                Theme.of(c).scaffoldBackgroundColor,
-                              ],
+                if (!stacked)
+                  Stack(
+                    alignment: Alignment.bottomCenter,
+                    children: [
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Theme.of(c).scaffoldBackgroundColor
+                                      .withValues(alpha: 0),
+                                  Theme.of(c).scaffoldBackgroundColor
+                                      .withValues(alpha: .95),
+                                  Theme.of(c).scaffoldBackgroundColor,
+                                ],
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    readingControls(),
-                  ],
-                ),
+                      readingControls(),
+                    ],
+                  ),
               ],
             ),
           ),
@@ -2189,6 +2194,7 @@ class _Reading extends HookConsumerWidget {
             ),
           ),
         ],
+        if (n > 0 && stacked) readingControls(),
         if (find)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -2270,10 +2276,9 @@ class _Reading extends HookConsumerWidget {
                 )
               : LayoutBuilder(
                   builder: (_, bounds) {
-                    final horizontal = bounds.maxWidth > 600;
                     final textFlex = balanced.value ? 1 : 2;
                     final panelFlex = balanced.value ? 1 : 3;
-                    final textHeight = !connections.value || horizontal
+                    final textHeight = !connections.value || !stacked
                         ? bounds.maxHeight
                         : bounds.maxHeight * textFlex / (textFlex + panelFlex);
                     readingLine.value = .32;
@@ -2285,6 +2290,7 @@ class _Reading extends HookConsumerWidget {
                       lang,
                       connections.value,
                       balanced.value,
+                      stacked,
                     );
                     if (geometry.value != size && n > 0) {
                       geometry.value = size;
@@ -2303,7 +2309,7 @@ class _Reading extends HookConsumerWidget {
                       });
                     }
                     return Flex(
-                      direction: horizontal ? Axis.horizontal : Axis.vertical,
+                      direction: stacked ? Axis.vertical : Axis.horizontal,
                       children: [
                         Expanded(flex: textFlex, child: article()),
                         if (connections.value)
@@ -2317,16 +2323,13 @@ class _Reading extends HookConsumerWidget {
                               clipBehavior: Clip.antiAlias,
                               child: _Connections(
                                 p: p,
-                                index: locked.value ?? current.value,
+                                index: current.value,
                                 lang: lang,
-                                following: locked.value == null,
-                                toggleFollow: () => locked.value =
-                                    locked.value == null ? current.value : null,
-                                currentIndex: current.value,
-                                showCurrent: () => locked.value = current.value,
+                                tab: connectionsTab.value,
+                                selectTab: (tab) => connectionsTab.value = tab,
                                 close: () {
                                   connections.value = false;
-                                  locked.value = null;
+                                  connectionsTab.value = 0;
                                 },
                                 onAlongside: () =>
                                     balanced.value = !balanced.value,
@@ -2459,83 +2462,105 @@ class _Connections extends HookConsumerWidget {
     required this.p,
     required this.index,
     required this.lang,
-    required this.following,
-    required this.toggleFollow,
-    required this.currentIndex,
-    required this.showCurrent,
+    required this.tab,
+    required this.selectTab,
     required this.close,
     required this.onAlongside,
   });
   final Passage p;
-  final int index;
+  final int index, tab;
   final Language lang;
-  final bool following;
-  final int currentIndex;
-  final VoidCallback toggleFollow, showCurrent, close, onAlongside;
+  final ValueChanged<int> selectTab;
+  final VoidCallback close, onAlongside;
+
   @override
   Widget build(BuildContext c, WidgetRef ref) {
-    final tab = useState(0);
-    final author = useState<String?>(null);
     final t = c.t;
     final source = p.segmentRef(index);
-    final comments = commentaries(source);
-    final rel = related(source);
-    final response = ref.watch(comments);
-    final sectionProvider = sectionCommentaries(p.reference);
-    final section = ref.watch(sectionProvider);
-    final items = response.value ?? const <Commentary>[];
-    // Keep an author available even when they have nothing on the next verse,
-    // or while a new segment request is loading.
-    final known = useRef(<String, Commentary>{});
-    for (final item in [...?section.value?.authors, ...items]) {
-      known.value[item.author] = item;
-    }
-    useEffect(() {
-      if (author.value == null && items.isNotEmpty) {
-        author.value = commentatorList(items).first.author;
+    final commentator = useState<String?>(null);
+    final translation = useState<String?>(null);
+    final known = useMemoized(
+      () => [<String, Commentary>{}, <String, Commentary>{}],
+    );
+
+    Widget verseTexts() {
+      final targum = tab == 1;
+      final author = targum ? translation : commentator;
+      final provider = targum ? targums(source) : commentaries(source);
+      final sectionProvider = targum
+          ? sectionTargums(p.reference)
+          : sectionCommentaries(p.reference);
+      final response = ref.watch(provider);
+      final section = ref.watch(sectionProvider);
+      final items = response.value ?? const <Commentary>[];
+      final authors = known[tab];
+      // Retain the selected work while a verse loads or has no matching text.
+      for (final item in [...?section.value?.authors, ...items]) {
+        authors[item.author] = item;
       }
-      return null;
-    }, [items]);
-    final available = commentatorList(known.value.values.toList());
-    final active = author.value ?? available.firstOrNull?.author;
-    final currentAuthor = available
-        .where((item) => item.author == active)
-        .firstOrNull;
-    final next = active == null ? null : section.value?.next(active, index);
-    Widget? status;
-    if (response.isLoading || response.hasError) {
-      status = asyncBody(
-        response,
-        (_) => const SizedBox.shrink(),
-        () => ref.invalidate(comments),
-      );
-    } else if (currentAuthor != null &&
-        !items.any((item) => item.author == active)) {
-      status = ListView(
-        padding: inset,
-        children: [
-          Text(
-            t.noCommentOnVerse(
-              author: _commentatorName(c, currentAuthor),
-              verse: number(c, index + 1),
+      if (authors.isEmpty) {
+        return asyncBody(
+          response,
+          (_) => empty(targum ? t.noTargums : t.noComments),
+          () => ref.invalidate(provider),
+        );
+      }
+      final available = commentatorList(authors.values.toList());
+      author.value ??= commentatorList(items).firstOrNull?.author;
+      final active = author.value ?? available.first.author;
+      final name = _commentatorName(c, authors[active]!);
+      final verse = number(c, index + 1);
+      final next = section.value?.next(active, index);
+      Widget? status;
+      if (response.isLoading || response.hasError) {
+        status = asyncBody(
+          response,
+          (_) => const SizedBox.shrink(),
+          () => ref.invalidate(provider),
+        );
+      } else if (!items.any((item) => item.author == active)) {
+        status = ListView(
+          padding: inset,
+          children: [
+            Text(
+              targum
+                  ? t.noTargumOnVerse(author: name, verse: verse)
+                  : t.noCommentOnVerse(author: name, verse: verse),
+              key: const ValueKey('no-commentary-on-verse'),
             ),
-            key: const ValueKey('no-commentary-on-verse'),
-          ),
-          const SizedBox(height: 8),
-          if (next != null)
-            Text(t.nextCommentOnVerse(verse: number(c, next + 1)))
-          else if (section.isLoading)
-            Text(t.checkingCommentary)
-          else if (section.hasError)
-            TextButton(
-              onPressed: () => ref.invalidate(sectionProvider),
-              child: Text(t.retry),
-            )
-          else
-            Text(t.noLaterComment),
-        ],
+            const SizedBox(height: 8),
+            if (next != null)
+              Text(
+                targum
+                    ? t.nextTargumOnVerse(verse: number(c, next + 1))
+                    : t.nextCommentOnVerse(verse: number(c, next + 1)),
+              )
+            else if (section.isLoading)
+              Text(targum ? t.checkingTargum : t.checkingCommentary)
+            else if (section.hasError)
+              TextButton(
+                onPressed: () => ref.invalidate(sectionProvider),
+                child: Text(t.retry),
+              )
+            else
+              Text(targum ? t.noLaterTargum : t.noLaterComment),
+          ],
+        );
+      }
+      return _CommentaryReading(
+        items: items,
+        available: available,
+        p: p,
+        index: index,
+        lang: lang,
+        selected: active,
+        select: (name) => author.value = name,
+        status: status,
+        onAlongside: onAlongside,
+        targum: targum,
       );
     }
+
     return Column(
       children: [
         Padding(
@@ -2545,8 +2570,8 @@ class _Connections extends HookConsumerWidget {
               Expanded(
                 child: textTabs(
                   [t.commentaries, t.translations, t.sources, t.topics],
-                  tab.value,
-                  (v) => tab.value = v,
+                  tab,
+                  selectTab,
                   stretch: true,
                 ),
               ),
@@ -2558,60 +2583,11 @@ class _Connections extends HookConsumerWidget {
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(
-            children: [
-              Semantics(
-                identifier: 'commentary-follow-toggle',
-                child: OutlinedButton.icon(
-                  key: const ValueKey('commentary-follow-toggle'),
-                  onPressed: toggleFollow,
-                  icon: Icon(
-                    following ? Icons.link : Icons.lock_outline,
-                    size: 16,
-                  ),
-                  label: Text(
-                    following ? t.followingScroll : t.lockedToVerse,
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ),
-              ),
-              if (!following && currentIndex != index)
-                Expanded(
-                  child: TextButton(
-                    key: const ValueKey('commentary-show-current'),
-                    onPressed: showCurrent,
-                    child: Text(
-                      t.showCurrentVerse(verse: number(c, currentIndex + 1)),
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
         Expanded(
-          child: tab.value == 0
-              ? available.isEmpty
-                    ? asyncBody(
-                        response,
-                        (_) => empty(t.noComments),
-                        () => ref.invalidate(comments),
-                      )
-                    : _CommentaryReading(
-                        items: items,
-                        available: available,
-                        p: p,
-                        index: index,
-                        lang: lang,
-                        selected: author.value,
-                        select: (name) => author.value = name,
-                        status: status,
-                        onAlongside: onAlongside,
-                      )
-              : asyncBody(ref.watch(rel), (data) {
-                  if (tab.value == 3) {
+          child: tab < 2
+              ? verseTexts()
+              : asyncBody(ref.watch(related(source)), (data) {
+                  if (tab == 3) {
                     final topics = (data['topics'] as List? ?? []);
                     return topics.isEmpty
                         ? empty(t.noResults)
@@ -2625,12 +2601,7 @@ class _Connections extends HookConsumerWidget {
                           );
                   }
                   final links = (data['links'] as List? ?? [])
-                      .where(
-                        (l) =>
-                            tab.value == 2 ||
-                            l['category'] == 'Targum' ||
-                            l['type'] == 'targum',
-                      )
+                      .whereType<Map>()
                       .toList();
                   if (links.isEmpty) return empty(t.noResults);
                   return ListView.builder(
@@ -2644,11 +2615,19 @@ class _Connections extends HookConsumerWidget {
                               ? l['sourceHeRef'] ?? l['sourceRef']
                               : l['sourceRef'],
                         ),
-                        onTap: () => openText(c, l['sourceRef']),
+                        onTap: () {
+                          if (parseTargumLink(l) case final item?) {
+                            known[1][item.author] = item;
+                            translation.value = item.author;
+                            selectTab(1);
+                          } else {
+                            openText(c, l['sourceRef']);
+                          }
+                        },
                       );
                     },
                   );
-                }, () => ref.invalidate(rel)),
+                }, () => ref.invalidate(related(source))),
         ),
       ],
     );
