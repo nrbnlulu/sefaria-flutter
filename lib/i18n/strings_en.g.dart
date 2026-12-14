@@ -38,6 +38,7 @@ class TranslationsEn with BaseTranslations<AppLocale, Translations> implements T
 	TranslationsEn $copyWith({TranslationMetadata<AppLocale, Translations>? meta}) => TranslationsEn(meta: meta ?? this.$meta);
 
 	// Translations
+	@override late final _Translations$tracker$en tracker = _Translations$tracker$en._(_root);
 	@override String passagesRead({required Object read, required Object total}) => '${read} of ${total} passages read';
 	@override String get markThrough => 'Mark up to here';
 	@override String get automatic => 'Scroll tracking';
@@ -266,6 +267,59 @@ class TranslationsEn with BaseTranslations<AppLocale, Translations> implements T
 	@override String chaptersCompleted({required Object done, required Object total, required Object percent}) => '${done} of ${total} chapters · ${percent}';
 }
 
+// Path: tracker
+class _Translations$tracker$en implements Translations$tracker$he {
+	_Translations$tracker$en._(this._root);
+
+	final TranslationsEn _root; // ignore: unused_field
+
+	// Translations
+	@override String get inline => 'Inline commentary';
+	@override String get weekShort => 'Shnayim Mikra';
+	@override String get weekTitle => 'Shnayim Mikra Ve’echad Targum';
+	@override String inlineProgress({required Object verses, required Object comments}) => '${verses} verses · ${comments} commentaries read';
+	@override String get everyVerse => 'Under every verse:';
+	@override String get addAll => '+ Add commentator';
+	@override String get addOne => '+ Commentator for this verse';
+	@override String remove({required Object name}) => 'Remove ${name}';
+	@override String get fold => 'Fold';
+	@override String get open => 'Open';
+	@override String get folded => 'Folded — not counted';
+	@override String verse({required Object verse}) => 'Verse ${verse}';
+	@override String opening({required Object phrase}) => 'Opening words: ${phrase}';
+	@override String get scripture => 'Scripture';
+	@override String get first => 'First reading';
+	@override String get second => 'Second reading';
+	@override String get attached => 'Alongside the verse';
+	@override String get withTranslation => 'With the Targum';
+	@override String get one => 'The “one”:';
+	@override String get onkelos => 'Onkelos';
+	@override String get onkelosTitle => 'Targum Onkelos';
+	@override String get withRashi => 'Onkelos + Rashi';
+	@override String portion({required Object name, required Object days}) => '${name} · ${days} days until Shabbat';
+	@override String shabbat({required Object name}) => '${name} · Shabbat today';
+	@override List<String> get aliyot => [
+		'Rishon',
+		'Sheni',
+		'Shlishi',
+		'Revi’i',
+		'Chamishi',
+		'Shishi',
+		'Shevi’i',
+		'Maftir',
+	];
+	@override String aliyahProgress({required Object aliyah, required Object done, required Object total}) => '${aliyah} · ${done} of ${total} verses complete';
+	@override String unitsRead({required Object done, required Object total}) => '${done} of ${total} read';
+	@override String get complete => 'Complete';
+	@override String inlineDone({required Object verse}) => 'Verse ${verse} complete';
+	@override String weeklyDone({required Object verse}) => 'Verse ${verse} — two and one';
+	@override String at({required Object name, required Object verse}) => '${name} · ${verse}';
+	@override String get manual => 'Manual tracking';
+	@override String mark({required Object name}) => 'Mark as read: ${name}';
+	@override String unmark({required Object name}) => 'Unmark reading: ${name}';
+	@override String placeholder({required Object name, required Object verse}) => '[${name} on verse ${verse}]';
+}
+
 /// The flat map containing all translations for locale <en>.
 /// Only for edge cases! For simple maps, use the map function of this library.
 ///
@@ -274,6 +328,48 @@ class TranslationsEn with BaseTranslations<AppLocale, Translations> implements T
 extension on TranslationsEn {
 	dynamic _flatMapFunction(String path) {
 		return switch (path) {
+			'tracker.inline' => 'Inline commentary',
+			'tracker.weekShort' => 'Shnayim Mikra',
+			'tracker.weekTitle' => 'Shnayim Mikra Ve’echad Targum',
+			'tracker.inlineProgress' => ({required Object verses, required Object comments}) => '${verses} verses · ${comments} commentaries read',
+			'tracker.everyVerse' => 'Under every verse:',
+			'tracker.addAll' => '+ Add commentator',
+			'tracker.addOne' => '+ Commentator for this verse',
+			'tracker.remove' => ({required Object name}) => 'Remove ${name}',
+			'tracker.fold' => 'Fold',
+			'tracker.open' => 'Open',
+			'tracker.folded' => 'Folded — not counted',
+			'tracker.verse' => ({required Object verse}) => 'Verse ${verse}',
+			'tracker.opening' => ({required Object phrase}) => 'Opening words: ${phrase}',
+			'tracker.scripture' => 'Scripture',
+			'tracker.first' => 'First reading',
+			'tracker.second' => 'Second reading',
+			'tracker.attached' => 'Alongside the verse',
+			'tracker.withTranslation' => 'With the Targum',
+			'tracker.one' => 'The “one”:',
+			'tracker.onkelos' => 'Onkelos',
+			'tracker.onkelosTitle' => 'Targum Onkelos',
+			'tracker.withRashi' => 'Onkelos + Rashi',
+			'tracker.portion' => ({required Object name, required Object days}) => '${name} · ${days} days until Shabbat',
+			'tracker.shabbat' => ({required Object name}) => '${name} · Shabbat today',
+			'tracker.aliyot.0' => 'Rishon',
+			'tracker.aliyot.1' => 'Sheni',
+			'tracker.aliyot.2' => 'Shlishi',
+			'tracker.aliyot.3' => 'Revi’i',
+			'tracker.aliyot.4' => 'Chamishi',
+			'tracker.aliyot.5' => 'Shishi',
+			'tracker.aliyot.6' => 'Shevi’i',
+			'tracker.aliyot.7' => 'Maftir',
+			'tracker.aliyahProgress' => ({required Object aliyah, required Object done, required Object total}) => '${aliyah} · ${done} of ${total} verses complete',
+			'tracker.unitsRead' => ({required Object done, required Object total}) => '${done} of ${total} read',
+			'tracker.complete' => 'Complete',
+			'tracker.inlineDone' => ({required Object verse}) => 'Verse ${verse} complete',
+			'tracker.weeklyDone' => ({required Object verse}) => 'Verse ${verse} — two and one',
+			'tracker.at' => ({required Object name, required Object verse}) => '${name} · ${verse}',
+			'tracker.manual' => 'Manual tracking',
+			'tracker.mark' => ({required Object name}) => 'Mark as read: ${name}',
+			'tracker.unmark' => ({required Object name}) => 'Unmark reading: ${name}',
+			'tracker.placeholder' => ({required Object name, required Object verse}) => '[${name} on verse ${verse}]',
 			'passagesRead' => ({required Object read, required Object total}) => '${read} of ${total} passages read',
 			'markThrough' => 'Mark up to here',
 			'automatic' => 'Scroll tracking',

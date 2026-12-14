@@ -41,6 +41,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	Translations $copyWith({TranslationMetadata<AppLocale, Translations>? meta}) => Translations(meta: meta ?? this.$meta);
 
 	// Translations
+	late final Translations$tracker$he tracker = Translations$tracker$he._(_root);
 
 	/// he: '$read מתוך $total פסוקים נקראו'
 	String passagesRead({required Object read, required Object total}) => '${read} מתוך ${total} פסוקים נקראו';
@@ -721,6 +722,128 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	String chaptersCompleted({required Object done, required Object total, required Object percent}) => '${done} מתוך ${total} פרקים · ${percent}';
 }
 
+// Path: tracker
+class Translations$tracker$he {
+	Translations$tracker$he._(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// he: 'פירוש בתוך הפסוק'
+	String get inline => 'פירוש בתוך הפסוק';
+
+	/// he: 'שמו״ת'
+	String get weekShort => 'שמו״ת';
+
+	/// he: 'שנים מקרא ואחד תרגום'
+	String get weekTitle => 'שנים מקרא ואחד תרגום';
+
+	/// he: '$verses פסוקים · $comments פירושים נקראו'
+	String inlineProgress({required Object verses, required Object comments}) => '${verses} פסוקים · ${comments} פירושים נקראו';
+
+	/// he: 'מתחת לכל פסוק:'
+	String get everyVerse => 'מתחת לכל פסוק:';
+
+	/// he: '+ צרף מפרש'
+	String get addAll => '+ צרף מפרש';
+
+	/// he: '+ מפרש לפסוק'
+	String get addOne => '+ מפרש לפסוק';
+
+	/// he: 'הסר את $name'
+	String remove({required Object name}) => 'הסר את ${name}';
+
+	/// he: 'קפל'
+	String get fold => 'קפל';
+
+	/// he: 'פתח'
+	String get open => 'פתח';
+
+	/// he: 'מקופל — לא נספר בקריאה'
+	String get folded => 'מקופל — לא נספר בקריאה';
+
+	/// he: 'פסוק $verse'
+	String verse({required Object verse}) => 'פסוק ${verse}';
+
+	/// he: 'ד״ה $phrase'
+	String opening({required Object phrase}) => 'ד״ה ${phrase}';
+
+	/// he: 'מקרא'
+	String get scripture => 'מקרא';
+
+	/// he: 'פעם ראשונה'
+	String get first => 'פעם ראשונה';
+
+	/// he: 'פעם שנייה'
+	String get second => 'פעם שנייה';
+
+	/// he: 'צמוד לפסוק'
+	String get attached => 'צמוד לפסוק';
+
+	/// he: 'עם התרגום'
+	String get withTranslation => 'עם התרגום';
+
+	/// he: 'ה״אחד״:'
+	String get one => 'ה״אחד״:';
+
+	/// he: 'אונקלוס'
+	String get onkelos => 'אונקלוס';
+
+	/// he: 'תרגום אונקלוס'
+	String get onkelosTitle => 'תרגום אונקלוס';
+
+	/// he: 'אונקלוס + רש״י'
+	String get withRashi => 'אונקלוס + רש״י';
+
+	/// he: 'פרשת $name · עד שבת · עוד $days ימים'
+	String portion({required Object name, required Object days}) => 'פרשת ${name} · עד שבת · עוד ${days} ימים';
+
+	/// he: 'פרשת $name · שבת היום'
+	String shabbat({required Object name}) => 'פרשת ${name} · שבת היום';
+
+	List<String> get aliyot => [
+		'ראשון',
+		'שני',
+		'שלישי',
+		'רביעי',
+		'חמישי',
+		'שישי',
+		'שביעי',
+		'מפטיר',
+	];
+
+	/// he: '$aliyah · $done מתוך $total פסוקים הושלמו'
+	String aliyahProgress({required Object aliyah, required Object done, required Object total}) => '${aliyah} · ${done} מתוך ${total} פסוקים הושלמו';
+
+	/// he: '$done מתוך $total נקראו'
+	String unitsRead({required Object done, required Object total}) => '${done} מתוך ${total} נקראו';
+
+	/// he: 'הושלם'
+	String get complete => 'הושלם';
+
+	/// he: 'פסוק $verse הושלם'
+	String inlineDone({required Object verse}) => 'פסוק ${verse} הושלם';
+
+	/// he: 'פסוק $verse — שנים ואחד'
+	String weeklyDone({required Object verse}) => 'פסוק ${verse} — שנים ואחד';
+
+	/// he: 'אתם ב־$name · $verse'
+	String at({required Object name, required Object verse}) => 'אתם ב־${name} · ${verse}';
+
+	/// he: 'מעקב ידני'
+	String get manual => 'מעקב ידני';
+
+	/// he: 'סמן קריאה: $name'
+	String mark({required Object name}) => 'סמן קריאה: ${name}';
+
+	/// he: 'בטל קריאה: $name'
+	String unmark({required Object name}) => 'בטל קריאה: ${name}';
+
+	/// he: '[$name על פסוק $verse]'
+	String placeholder({required Object name, required Object verse}) => '[${name} על פסוק ${verse}]';
+}
+
 /// The flat map containing all translations for locale <he>.
 /// Only for edge cases! For simple maps, use the map function of this library.
 ///
@@ -729,6 +852,48 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 extension on Translations {
 	dynamic _flatMapFunction(String path) {
 		return switch (path) {
+			'tracker.inline' => 'פירוש בתוך הפסוק',
+			'tracker.weekShort' => 'שמו״ת',
+			'tracker.weekTitle' => 'שנים מקרא ואחד תרגום',
+			'tracker.inlineProgress' => ({required Object verses, required Object comments}) => '${verses} פסוקים · ${comments} פירושים נקראו',
+			'tracker.everyVerse' => 'מתחת לכל פסוק:',
+			'tracker.addAll' => '+ צרף מפרש',
+			'tracker.addOne' => '+ מפרש לפסוק',
+			'tracker.remove' => ({required Object name}) => 'הסר את ${name}',
+			'tracker.fold' => 'קפל',
+			'tracker.open' => 'פתח',
+			'tracker.folded' => 'מקופל — לא נספר בקריאה',
+			'tracker.verse' => ({required Object verse}) => 'פסוק ${verse}',
+			'tracker.opening' => ({required Object phrase}) => 'ד״ה ${phrase}',
+			'tracker.scripture' => 'מקרא',
+			'tracker.first' => 'פעם ראשונה',
+			'tracker.second' => 'פעם שנייה',
+			'tracker.attached' => 'צמוד לפסוק',
+			'tracker.withTranslation' => 'עם התרגום',
+			'tracker.one' => 'ה״אחד״:',
+			'tracker.onkelos' => 'אונקלוס',
+			'tracker.onkelosTitle' => 'תרגום אונקלוס',
+			'tracker.withRashi' => 'אונקלוס + רש״י',
+			'tracker.portion' => ({required Object name, required Object days}) => 'פרשת ${name} · עד שבת · עוד ${days} ימים',
+			'tracker.shabbat' => ({required Object name}) => 'פרשת ${name} · שבת היום',
+			'tracker.aliyot.0' => 'ראשון',
+			'tracker.aliyot.1' => 'שני',
+			'tracker.aliyot.2' => 'שלישי',
+			'tracker.aliyot.3' => 'רביעי',
+			'tracker.aliyot.4' => 'חמישי',
+			'tracker.aliyot.5' => 'שישי',
+			'tracker.aliyot.6' => 'שביעי',
+			'tracker.aliyot.7' => 'מפטיר',
+			'tracker.aliyahProgress' => ({required Object aliyah, required Object done, required Object total}) => '${aliyah} · ${done} מתוך ${total} פסוקים הושלמו',
+			'tracker.unitsRead' => ({required Object done, required Object total}) => '${done} מתוך ${total} נקראו',
+			'tracker.complete' => 'הושלם',
+			'tracker.inlineDone' => ({required Object verse}) => 'פסוק ${verse} הושלם',
+			'tracker.weeklyDone' => ({required Object verse}) => 'פסוק ${verse} — שנים ואחד',
+			'tracker.at' => ({required Object name, required Object verse}) => 'אתם ב־${name} · ${verse}',
+			'tracker.manual' => 'מעקב ידני',
+			'tracker.mark' => ({required Object name}) => 'סמן קריאה: ${name}',
+			'tracker.unmark' => ({required Object name}) => 'בטל קריאה: ${name}',
+			'tracker.placeholder' => ({required Object name, required Object verse}) => '[${name} על פסוק ${verse}]',
 			'passagesRead' => ({required Object read, required Object total}) => '${read} מתוך ${total} פסוקים נקראו',
 			'markThrough' => 'סמן עד כאן',
 			'automatic' => 'מעקב גלילה',

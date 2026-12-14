@@ -102,6 +102,14 @@ class ReaderPage extends HookConsumerWidget {
           ),
         ),
         actions: [
+          if (p != null && _torahBooks.contains(p.bookKey))
+            IconButton(
+              tooltip: t.tracker.inline,
+              constraints: const BoxConstraints.tightFor(width: 36, height: 40),
+              padding: EdgeInsets.zero,
+              icon: const Icon(Icons.notes),
+              onPressed: () => push(c, _InlineStudy(p.reference)),
+            ),
           IconButton(
             tooltip: horizon.value
                 ? t.hideReadingHorizon
@@ -1123,7 +1131,7 @@ class _Reading extends HookConsumerWidget {
               final began = starts.remove(index);
               passes[index] =
                   began != null &&
-                  (now - began).inMilliseconds >= wordCounts[index] * 70;
+                  timedReadingPass(now - began, wordCounts[index]);
             }
           }
         }
