@@ -7,14 +7,13 @@
 **[פתיחה בדפדפן](https://nrbnlulu.github.io/sefaria-flutter/)** ·
 **[הורדת האפליקציה ל־Android](https://github.com/nrbnlulu/sefaria-flutter/releases/latest)**
 
-## מה חדש ב־0.5.0
+## הצצה לאפליקציה · 0.5.0
 
-הקורא הקומפקטי משאיר יותר מקום לפסוקים. המפרשים והתרגומים מופיעים מתחת לטקסט ועוקבים אחרי הפסוק שבמיקוד. ממסך הבית אפשר לפתוח גם את מסלול שניים מקרא ואחד תרגום לפרשת השבוע.
+סרטון ההיכרות (1:12), עם כיתוב בעברית וללא קריינות, מדגים את הקורא הקומפקטי ומפת הקריאה, את חלונית המפרשים והתרגומים ואת מסלולי הלימוד לפרשת השבוע.
 
-<img src=".github/evidence/compact-reader/compact-reader.png" width="240" alt="הקורא הקומפקטי: פסוקים, קו מיקוד והתקדמות בפרק">
-<img src=".github/evidence/compact-reader/compact-translations-half.png" width="240" alt="תרגום אונקלוס מופיע מתחת לפסוקים בחלונית הלימוד">
+[![לצפייה בסרטון ההיכרות — קורא ספריא 0.5.0](assets/readme-intro-v0.5.0.png)](https://github.com/nrbnlulu/sefaria-flutter/releases/download/v0.5.0/sefaria-intro-he-v0.5.0.mp4)
 
-[הערות הגרסה](https://github.com/nrbnlulu/sefaria-flutter/releases/tag/v0.5.0) · [סרטון ההיכרות לגרסה הקודמת (1:38)](https://github.com/nrbnlulu/sefaria-flutter/releases/download/v0.4.0/sefaria-intro-he-v0.4.0.mp4)
+[הסרטון בפורמט MP4](https://github.com/nrbnlulu/sefaria-flutter/releases/download/v0.5.0/sefaria-intro-he-v0.5.0.mp4) · [הערות הגרסה](https://github.com/nrbnlulu/sefaria-flutter/releases/tag/v0.5.0)
 
 ## קוראים ומעמיקים
 
