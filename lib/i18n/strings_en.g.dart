@@ -208,14 +208,11 @@ class TranslationsEn with BaseTranslations<AppLocale, Translations> implements T
 	@override String commentatorPosition({required Object position, required Object total}) => '${position} of ${total}';
 	@override String commentatorsOn({required Object count}) => '${count} commentators on';
 	@override String get currentCommentator => 'Reading';
-	@override String get followingScroll => 'Following your scrolling';
-	@override String get lockedToVerse => 'Locked to this passage';
 	@override String get readingLine => 'Reading line';
 	@override String commentatorOn({required Object author, required Object source}) => '${author} on ${source}';
 	@override String noCommentOnVerse({required Object author, required Object verse}) => '${author} has no commentary on passage ${verse}.';
 	@override String nextCommentOnVerse({required Object verse}) => 'Their next commentary: passage ${verse}';
 	@override String get noLaterComment => 'No later commentary by this author in this chapter.';
-	@override String showCurrentVerse({required Object verse}) => 'You\'re at passage ${verse} — show it';
 	@override String get checkingCommentary => 'Checking for the next commentary…';
 	@override String get rishonimSpan => '11th–15th centuries';
 	@override String get acharonimSpan => '16th–18th centuries';
@@ -225,6 +222,20 @@ class TranslationsEn with BaseTranslations<AppLocale, Translations> implements T
 	@override String get pinCommentatorHint => 'Tap Edit to choose your commentators.';
 	@override String get editCommentatorHint => 'Star the commentators you want to pin.';
 	@override String get noCommentatorMatches => 'No commentator with this name on this passage. Try searching the library.';
+	@override String get searchTargum => 'Find a translation';
+	@override String get myTargums => 'My translations';
+	@override String get previousTargum => 'Previous translation';
+	@override String get nextTargum => 'Next translation';
+	@override String targumsOn({required Object count}) => '${count} translations on';
+	@override String get noTargums => 'No translations on this passage.';
+	@override String noTargumOnVerse({required Object author, required Object verse}) => '${author} has no translation on passage ${verse}.';
+	@override String nextTargumOnVerse({required Object verse}) => 'Next available translation: passage ${verse}';
+	@override String get noLaterTargum => 'This translation has no later text in this chapter.';
+	@override String get checkingTargum => 'Checking for the next passage in this translation…';
+	@override String get pinTargum => 'Add to my translations';
+	@override String get unpinTargum => 'Remove from my translations';
+	@override String get pinTargumHint => 'Tap Edit to choose your translations.';
+	@override String get editTargumHint => 'Star the translations you want to pin.';
 	@override String get done => 'Done';
 	@override String get selectionNote => 'Note';
 	@override String get appearance => 'Appearance';
@@ -539,14 +550,11 @@ extension on TranslationsEn {
 			'commentatorPosition' => ({required Object position, required Object total}) => '${position} of ${total}',
 			'commentatorsOn' => ({required Object count}) => '${count} commentators on',
 			'currentCommentator' => 'Reading',
-			'followingScroll' => 'Following your scrolling',
-			'lockedToVerse' => 'Locked to this passage',
 			'readingLine' => 'Reading line',
 			'commentatorOn' => ({required Object author, required Object source}) => '${author} on ${source}',
 			'noCommentOnVerse' => ({required Object author, required Object verse}) => '${author} has no commentary on passage ${verse}.',
 			'nextCommentOnVerse' => ({required Object verse}) => 'Their next commentary: passage ${verse}',
 			'noLaterComment' => 'No later commentary by this author in this chapter.',
-			'showCurrentVerse' => ({required Object verse}) => 'You\'re at passage ${verse} — show it',
 			'checkingCommentary' => 'Checking for the next commentary…',
 			'rishonimSpan' => '11th–15th centuries',
 			'acharonimSpan' => '16th–18th centuries',
@@ -556,6 +564,20 @@ extension on TranslationsEn {
 			'pinCommentatorHint' => 'Tap Edit to choose your commentators.',
 			'editCommentatorHint' => 'Star the commentators you want to pin.',
 			'noCommentatorMatches' => 'No commentator with this name on this passage. Try searching the library.',
+			'searchTargum' => 'Find a translation',
+			'myTargums' => 'My translations',
+			'previousTargum' => 'Previous translation',
+			'nextTargum' => 'Next translation',
+			'targumsOn' => ({required Object count}) => '${count} translations on',
+			'noTargums' => 'No translations on this passage.',
+			'noTargumOnVerse' => ({required Object author, required Object verse}) => '${author} has no translation on passage ${verse}.',
+			'nextTargumOnVerse' => ({required Object verse}) => 'Next available translation: passage ${verse}',
+			'noLaterTargum' => 'This translation has no later text in this chapter.',
+			'checkingTargum' => 'Checking for the next passage in this translation…',
+			'pinTargum' => 'Add to my translations',
+			'unpinTargum' => 'Remove from my translations',
+			'pinTargumHint' => 'Tap Edit to choose your translations.',
+			'editTargumHint' => 'Star the translations you want to pin.',
 			'done' => 'Done',
 			'selectionNote' => 'Note',
 			'appearance' => 'Appearance',
