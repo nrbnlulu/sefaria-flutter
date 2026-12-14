@@ -17,12 +17,16 @@ final entries = StreamProvider((ref) async* {
       .onSnapshots(db)
       .map((rows) => rows.map((r) => {...r.value, 'id': r.key}).toList());
 });
-Future<void> putEntry(DatabaseClient db, String kind, String key, Json fields) =>
-    journal.record('$kind/$key').put(db, {
-      'kind': kind,
-      'time': DateTime.now().millisecondsSinceEpoch,
-      ...fields,
-    });
+Future<void> putEntry(
+  DatabaseClient db,
+  String kind,
+  String key,
+  Json fields,
+) => journal.record('$kind/$key').put(db, {
+  'kind': kind,
+  'time': DateTime.now().millisecondsSinceEpoch,
+  ...fields,
+});
 
 final pinnedCommentators = Provider<Set<String>>(
   (ref) => {
@@ -358,6 +362,22 @@ Future<ReadingChange> markReadThrough(Database db, Passage p, Json to) =>
         true,
       );
     });
+
+/// Record whole passages crossed at the compact reader's reading line.
+Future<ReadingChange> recordReadingPasses(
+  Database db,
+  Passage p,
+  Map<int, bool> passes,
+) => _editCoverage(
+  db,
+  p,
+  (read, _) => read.addAll([
+    for (final entry in passes.entries)
+      if (entry.value) entry.key,
+  ]),
+  passes: passes,
+  scrolling: true,
+);
 
 /// Merge inside a transaction so scrolling and manual edits cannot lose updates.
 /// A null value toggles the requested segments using the latest stored state.

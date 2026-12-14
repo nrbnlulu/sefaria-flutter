@@ -4,6 +4,8 @@ import 'dart:math' as math;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart'
+    show PointerScrollEvent, PointerSignalEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -23,6 +25,7 @@ part 'discovery.dart';
 part 'book_lookup.dart';
 part 'home.dart';
 part 'reader.dart';
+part 'compact_reader.dart';
 part 'reading_map.dart';
 part 'reading_celebration.dart';
 part 'commentary.dart';

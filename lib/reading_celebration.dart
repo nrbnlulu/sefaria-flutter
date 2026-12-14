@@ -130,11 +130,16 @@ class _ReadingToast extends StatelessWidget {
 }
 
 class _ReadingFlare extends CustomPainter {
-  _ReadingFlare(this.motion, this.gold, {required this.margin})
-    : super(repaint: motion.clock);
+  _ReadingFlare(
+    this.motion,
+    this.gold, {
+    required this.margin,
+    this.compact = false,
+  }) : super(repaint: motion.clock);
   final _SourceReadingMotion motion;
   final Color gold;
   final bool margin;
+  final bool compact;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -144,8 +149,13 @@ class _ReadingFlare extends CustomPainter {
     if (!margin) {
       final alpha = .6 * (1 - Curves.easeOut.transform(_phase(age, 0, 1000)));
       final shape = RRect.fromRectAndRadius(
-        Rect.fromLTWH(1, 1, size.width - 2, size.height - 18),
-        const Radius.circular(12),
+        Rect.fromLTWH(
+          1,
+          1,
+          size.width - 2,
+          math.max(0, size.height - (compact ? 2 : 18)),
+        ),
+        Radius.circular(compact ? 7 : 12),
       );
       paint
         ..strokeWidth = 3
@@ -203,7 +213,8 @@ class _ReadingFlare extends CustomPainter {
   bool shouldRepaint(_ReadingFlare oldDelegate) =>
       oldDelegate.motion != motion ||
       oldDelegate.gold != gold ||
-      oldDelegate.margin != margin;
+      oldDelegate.margin != margin ||
+      oldDelegate.compact != compact;
 }
 
 class _ReadingDot extends StatelessWidget {
@@ -212,14 +223,16 @@ class _ReadingDot extends StatelessWidget {
     required this.gold,
     required this.count,
     required this.motion,
+    this.compact = false,
   });
   final Color gold;
   final int count;
   final _SourceReadingMotion? motion;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    Widget digit(int value) => value == 0
+    Widget digit(int value) => value == 0 || (compact && value == 1)
         ? const Icon(Icons.check, size: 13, color: ink)
         : Padding(
             padding: const EdgeInsets.all(2),
@@ -301,11 +314,13 @@ class _ReadingProgressBar extends StatelessWidget {
     required this.label,
     required this.motion,
     required this.reduced,
+    this.compact = false,
   });
   final double coverage;
   final String label;
   final Animation<double>? motion;
   final bool reduced;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -320,22 +335,24 @@ class _ReadingProgressBar extends StatelessWidget {
           color: color,
           semanticsLabel: label,
         );
-    if (reduced) return bar(coverage, _readingBlue, 2.5);
+    final base = compact ? _readingGold(context) : _readingBlue;
+    final height = compact ? 2.0 : 2.5;
+    if (reduced) return bar(coverage, base, height);
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: coverage, end: coverage),
       duration: const Duration(milliseconds: 540),
       curve: Curves.easeOutBack,
       builder: (_, value, _) {
         final animation = motion;
-        if (animation == null) return bar(value, _readingBlue, 2.5);
+        if (animation == null) return bar(value, base, height);
         return AnimatedBuilder(
           animation: animation,
           builder: (_, _) {
             final age = animation.value * _ReadingCelebration.duration;
             final flash = _phase(age, 0, 160) * (1 - _phase(age, 160, 880));
             final color = Color.lerp(
-              _readingBlue,
-              _readingGold(context),
+              base,
+              compact ? const Color(0xffffdf93) : _readingGold(context),
               flash,
             )!;
             return DecoratedBox(
@@ -347,7 +364,7 @@ class _ReadingProgressBar extends StatelessWidget {
                   ),
                 ],
               ),
-              child: bar(value, color, 2.5),
+              child: bar(value, color, height),
             );
           },
         );

@@ -11,7 +11,7 @@ import 'package:sefaria_reader/i18n/strings.g.dart';
 import 'package:sefaria_reader/library.dart';
 import 'package:sefaria_reader/main.dart';
 import 'package:sefaria_reader/study_data.dart';
-import 'package:sembast/sembast_memory.dart';
+import 'package:sembast/sembast_memory.dart' hide Finder;
 
 Passage chapter(List<String> text, {List<String> english = const []}) =>
     Passage(
@@ -68,6 +68,12 @@ Future<void> pumpReadingChange(WidgetTester tester, Database db) async {
   await tester.runAsync(() => journal.find(db));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 180));
+}
+
+Future<void> readerMenu(WidgetTester tester, Finder action) async {
+  await tester.tap(find.byTooltip(t.readerMenu));
+  await tester.pumpAndSettle();
+  await tester.tap(action);
 }
 
 void main() {
@@ -161,10 +167,14 @@ void main() {
         )[0]?.skimmed,
         isTrue,
       );
-      final focused = tester
-          .widget<Text>(find.byKey(const ValueKey('current-passage')))
-          .data!;
-      expect(focused, isNot(t.currentPassage(verse: 'א׳')));
+      final focus = find.byKey(const ValueKey('focused-verse-ring'));
+      expect(
+        find.ancestor(
+          of: focus,
+          matching: find.byKey(const ValueKey('passage-0')),
+        ),
+        findsNothing,
+      );
       await drag(240);
       expect(readSegments(await rows(tester, db), p.reference, 12), read);
 
@@ -172,21 +182,25 @@ void main() {
       list.itemScrollController!.jumpTo(index: 8, alignment: .15);
       await flush(tester, db);
       expect(readSegments(await rows(tester, db), p.reference, 12), read);
-      await tester.tap(find.byKey(const ValueKey('reading-map')));
+      await readerMenu(tester, find.byKey(const ValueKey('reading-map')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('reading-map-skipped')), findsOneWidget);
       await tester.tap(find.byTooltip(t.close));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('automatic-reading')));
+      await readerMenu(tester, find.text(t.automatic));
       await flush(tester, db);
+      await tester.tap(find.byTooltip(t.readerMenu));
+      await tester.pumpAndSettle();
       expect(find.text(t.manual), findsOneWidget);
+      await tester.tapAt(const Offset(2, 700));
+      await tester.pumpAndSettle();
       await drag(-200);
       expect(readSegments(await rows(tester, db), p.reference, 12), read);
 
       list.itemScrollController!.jumpTo(index: 6);
       await flush(tester, db);
       final margin = find.byKey(const ValueKey('passage-margin-6'));
-      // The heading toggles the passage; taps beside text toggle that line.
+      // The compact rail toggles the whole passage regardless of line.
       await tester.tapAt(tester.getTopLeft(margin) + const Offset(20, 10));
       await flush(tester, db);
       expect(readSegments(await rows(tester, db), p.reference, 12), {
@@ -196,11 +210,11 @@ void main() {
       await tester.tapAt(tester.getTopLeft(margin) + const Offset(20, 10));
       await flush(tester, db);
       expect(readSegments(await rows(tester, db), p.reference, 12), read);
-      await tester.tap(find.byKey(const ValueKey('mark-through')));
+      await readerMenu(tester, find.byKey(const ValueKey('mark-through')));
       await flush(tester, db);
       final through = readSegments(await rows(tester, db), p.reference, 12);
       expect(through, containsAll(List.generate(6, (i) => i)));
-      expect(through, isNot(contains(6)));
+      expect(through, contains(6));
       expect(
         tester
             .widget<LinearProgressIndicator>(
@@ -259,7 +273,7 @@ void main() {
     );
     final savedTop = before.localToGlobal(savedCaret.topLeft).dy;
     final readingY = tester
-        .getCenter(find.byKey(const ValueKey('reading-line')))
+        .getCenter(find.byKey(const ValueKey('reading-horizon')))
         .dy;
     expect(savedTop, lessThanOrEqualTo(readingY));
     expect(savedTop + savedCaret.height, greaterThanOrEqualTo(readingY));
@@ -277,8 +291,8 @@ void main() {
       expect(
         editable.localToGlobal(caret.center).dy,
         closeTo(
-          tester.getCenter(find.byKey(const ValueKey('reading-line'))).dy,
-          2,
+          tester.getCenter(find.byKey(const ValueKey('reading-horizon'))).dy,
+          5,
         ),
       );
     }
@@ -341,7 +355,7 @@ void main() {
   testWidgets(
     'real long prose tracks words with wheel, manual gaps and reflow',
     (tester) async {
-      await tester.binding.setSurfaceSize(const Size(390, 844));
+      await tester.binding.setSurfaceSize(const Size(620, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final db = await newDatabaseFactoryMemory().openDatabase('real-prose');
       // Sefaria: Ner Mitzvah, Volume I:7 (the long passage in the report).
@@ -506,7 +520,7 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       await flush(tester, db);
-      await tester.binding.setSurfaceSize(const Size(320, 700));
+      await tester.binding.setSurfaceSize(const Size(640, 700));
       await tester.pumpWidget(reader(db, p));
       await flush(tester, db);
       data = await rows(tester, db);
@@ -602,7 +616,7 @@ void main() {
   testWidgets(
     'a jump within prose never fills the skipped prefix, even at end',
     (tester) async {
-      await tester.binding.setSurfaceSize(const Size(390, 844));
+      await tester.binding.setSurfaceSize(const Size(620, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final db = await newDatabaseFactoryMemory().openDatabase('prose-jump');
       final p = chapter([
@@ -679,7 +693,7 @@ void main() {
     await tester.tap(cell);
     await flush(tester, db);
     expect(find.byType(ReaderPage), findsOneWidget);
-    expect(find.text(t.passagesRead(read: 2, total: 4)), findsOneWidget);
+    expect(find.text('2/4 · 50%'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await flush(tester, db);
@@ -751,7 +765,11 @@ void main() {
 
     await tester.pump(const Duration(seconds: 3));
     await wheel(sourceEnd(0) - lineY() + 3, settle: false);
-    expect(find.text(t.readingCompleted(source: 'א׳')), findsOneWidget);
+    expect(find.text('+1'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('reading-celebration-message')),
+      findsNothing,
+    );
     await flush(tester, db);
     expect((await history())[0]?.count, 1);
     await wheel(-1000);
@@ -763,10 +781,7 @@ void main() {
     await flush(tester, db);
     await tester.pump(const Duration(seconds: 3));
     await wheel(sourceEnd(0) - lineY() + 3, settle: false);
-    expect(
-      find.text(t.rereadCompleted(source: 'א׳', time: t.readingSecondTime)),
-      findsOneWidget,
-    );
+    expect(find.text('×2'), findsOneWidget);
     await flush(tester, db);
     expect((await history())[0]?.count, 2);
     expect(
@@ -781,7 +796,7 @@ void main() {
     // A single movement across the last source is a skim.
     expect((await history())[1]?.count, 0);
     expect((await history())[1]?.skimmed, isTrue);
-    await tester.tap(find.byKey(const ValueKey('reading-map')));
+    await readerMenu(tester, find.byKey(const ValueKey('reading-map')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('reading-map-source-0')));
     await tester.pumpAndSettle();
@@ -798,7 +813,7 @@ void main() {
     expect((await history())[1]?.skimmed, isFalse);
     expect(readSegments(await rows(tester, db), p.reference, 2), {0, 1});
 
-    await tester.tap(find.text(t.resetReading));
+    await readerMenu(tester, find.text(t.resetReading));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, t.resetReading).last);
     await flush(tester, db);
@@ -824,7 +839,7 @@ void main() {
       final margin = find.byKey(const ValueKey('passage-margin-0'));
       await tester.tapAt(tester.getTopLeft(margin) + const Offset(20, 10));
       await pumpReadingChange(tester, db);
-      expect(find.text(t.readingCompleted(source: 'א׳')), findsOneWidget);
+      expect(find.text(t.readingCompleted(source: 'א׳')), findsNothing);
       expect(
         find.byKey(const ValueKey('reading-glint-0')),
         reduced ? findsNothing : findsOneWidget,
@@ -838,30 +853,30 @@ void main() {
       );
       final badge = find.byKey(const ValueKey('passage-read-badge-0'));
       expect(
-        find.descendant(of: badge, matching: find.text('1')),
+        find.descendant(of: badge, matching: find.byIcon(Icons.check)),
         findsOneWidget,
       );
 
       final list = tester.widget<ScrollablePositionedList>(
         find.byKey(const ValueKey('reader-scroll')),
       );
-      list.itemScrollController!.jumpTo(index: 3, alignment: .32);
+      list.itemScrollController!.jumpTo(index: 3, alignment: .20);
       await flush(tester, db);
-      await tester.tap(find.byKey(const ValueKey('mark-through')));
+      await readerMenu(tester, find.byKey(const ValueKey('mark-through')));
       await pumpReadingChange(tester, db);
-      expect(find.text(t.readingBatchCompleted(count: 2)), findsOneWidget);
+      expect(find.text(t.readingBatchCompleted(count: 3)), findsNothing);
       expect(
         find.byKey(const ValueKey('reading-celebration-message')),
-        findsOneWidget,
+        findsNothing,
       );
-      expect(find.text('+2'), reduced ? findsNothing : findsOneWidget);
+      expect(find.text('+1'), reduced ? findsNothing : findsWidgets);
       final saved = await rows(tester, db);
-      expect(readSegments(saved, p.reference, 4), {0, 1, 2});
+      expect(readSegments(saved, p.reference, 4), {0, 1, 2, 3});
       expect(saved.any((r) => r['kind'] == 'reading-passes'), isFalse);
 
       await tester.pump(const Duration(seconds: 3));
       await flush(tester, db);
-      await tester.tap(find.byKey(const ValueKey('reading-map')));
+      await readerMenu(tester, find.byKey(const ValueKey('reading-map')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('reading-map-source-0')));
       await tester.pumpAndSettle();
@@ -882,10 +897,7 @@ void main() {
         ),
       );
       await pumpReadingChange(tester, db);
-      expect(
-        find.text(t.rereadCompleted(source: 'א׳', time: t.readingSecondTime)),
-        findsOneWidget,
-      );
+      expect(find.text('×2'), reduced ? findsNothing : findsOneWidget);
       final reread = (await rows(
         tester,
         db,

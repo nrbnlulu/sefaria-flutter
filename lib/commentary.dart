@@ -60,6 +60,10 @@ class _CommentaryReading extends HookConsumerWidget {
     this.status,
     this.onAlongside,
     required this.targum,
+    this.compact = false,
+    this.peek = false,
+    this.pin,
+    this.lockedBanner,
   });
   final List<Commentary> items;
   final Passage p;
@@ -71,6 +75,8 @@ class _CommentaryReading extends HookConsumerWidget {
   final Widget? status;
   final VoidCallback? onAlongside;
   final bool targum;
+  final bool compact, peek;
+  final Widget? pin, lockedBanner;
 
   @override
   Widget build(BuildContext c, WidgetRef ref) {
@@ -103,6 +109,158 @@ class _CommentaryReading extends HookConsumerWidget {
         heightFactor: .92,
       );
       if (c.mounted && author != null) select(author);
+    }
+
+    void note(Commentary item) {
+      final english = lang == Language.english
+          ? item.english.isNotEmpty
+          : item.hebrew.isEmpty;
+      final text = english ? item.english : item.hebrew;
+      if (text.isEmpty) return;
+      editAnnotation(
+        c,
+        ref,
+        p,
+        index,
+        text: text,
+        start: 0,
+        end: text.length,
+        english: english,
+        commentary: item,
+      );
+    }
+
+    if (compact) {
+      final switcher = Row(
+        children: [
+          IconButton(
+            key: const ValueKey('previous-commentator'),
+            tooltip: targum ? t.previousTargum : t.previousCommentator,
+            onPressed: currentIndex == 0
+                ? null
+                : () => select(authors[currentIndex - 1].author),
+            icon: const Icon(Icons.arrow_back_ios_new, size: 15),
+          ),
+          Expanded(
+            child: Semantics(
+              identifier: 'choose-commentator',
+              button: true,
+              child: InkWell(
+                key: const ValueKey('choose-commentator'),
+                onTap: pick,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      spacing: 4,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            name,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        Text(
+                          '· $verse',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: _readingGold(c),
+                          ),
+                        ),
+                        Text(
+                          '${currentIndex + 1}/${authors.length}',
+                          style: const TextStyle(fontSize: 10),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      [
+                        _commentatorEra(t, current),
+                        _commentatorDates(current),
+                      ].where((s) => s.isNotEmpty).join(' · '),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: tone(c, _homeMuted),
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            key: const ValueKey('next-commentator'),
+            tooltip: targum ? t.nextTargum : t.nextCommentator,
+            onPressed: currentIndex + 1 == authors.length
+                ? null
+                : () => select(authors[currentIndex + 1].author),
+            icon: const Icon(Icons.arrow_forward_ios, size: 15),
+          ),
+          ?pin,
+          if (!peek) ...[
+            IconButton(
+              tooltip: t.alongside,
+              onPressed: onAlongside,
+              icon: const Icon(Icons.vertical_split_outlined, size: 17),
+            ),
+            IconButton(
+              key: ValueKey('commentary-note-${chosen.firstOrNull?.title}'),
+              tooltip: t.selectionNote,
+              onPressed: chosen.isEmpty ? null : () => note(chosen.first),
+              icon: const Icon(Icons.chat_bubble_outline, size: 17),
+            ),
+          ],
+        ],
+      );
+      final controls = IconButtonTheme(
+        data: IconButtonThemeData(
+          style: IconButton.styleFrom(
+            minimumSize: const Size(34, 36),
+            padding: EdgeInsets.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+        ),
+        child: SizedBox(height: 44, child: switcher),
+      );
+      if (peek) return Center(child: lockedBanner ?? controls);
+      return Column(
+        children: [
+          controls,
+          const Divider(height: 1),
+          ?lockedBanner,
+          Expanded(
+            child:
+                status ??
+                ListView.builder(
+                  key: ValueKey('commentary-text-${current.author}-$index'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  itemCount: chosen.length,
+                  itemBuilder: (_, i) {
+                    final text = _commentText(chosen[i], lang);
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: SelectableText(
+                        text.isEmpty ? t.missing : text,
+                        style: sourceStyle(text)
+                            .copyWith(height: 1.53, fontSize: 19),
+                      ),
+                    );
+                  },
+                ),
+          ),
+        ],
+      );
     }
 
     return Column(
