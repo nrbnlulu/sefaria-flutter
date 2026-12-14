@@ -597,26 +597,44 @@ class _WeeklyReading extends HookConsumerWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(t.one),
-              for (final include in [false, true])
-                Semantics(
-                  identifier: include
-                      ? 'shnayim-onkelos-rashi'
-                      : 'shnayim-onkelos',
-                  child: ChoiceChip(
-                    selected: withRashi == include,
-                    label: Text(include ? t.withRashi : t.onkelos),
-                    onSelected: (selected) {
-                      if (!selected) return;
-                      writeLocal(
-                        c,
-                        ref,
-                        (db) => putEntry(db, 'preference', 'shnayim', {
-                          'rashi': include,
-                        }),
-                      );
-                    },
+              SegmentedButton<bool>(
+                selected: {withRashi},
+                showSelectedIcon: false,
+                style: ButtonStyle(
+                  backgroundColor: WidgetStateProperty.resolveWith(
+                    (states) => states.contains(WidgetState.selected)
+                        ? _readingBlue
+                        : _trackerSurface,
+                  ),
+                  foregroundColor: const WidgetStatePropertyAll(_trackerInk),
+                  side: const WidgetStatePropertyAll(
+                    BorderSide(color: _trackerBorder),
                   ),
                 ),
+                segments: [
+                  ButtonSegment(
+                    value: false,
+                    label: Semantics(
+                      identifier: 'shnayim-onkelos',
+                      child: Text(t.onkelos),
+                    ),
+                  ),
+                  ButtonSegment(
+                    value: true,
+                    label: Semantics(
+                      identifier: 'shnayim-onkelos-rashi',
+                      child: Text(t.withRashi),
+                    ),
+                  ),
+                ],
+                onSelectionChanged: (selected) => writeLocal(
+                  c,
+                  ref,
+                  (db) => putEntry(db, 'preference', 'shnayim', {
+                    'rashi': selected.single,
+                  }),
+                ),
+              ),
               if (rashi?.hasError == true)
                 TextButton(
                   onPressed: () => ref.invalidate(rashiProvider),
