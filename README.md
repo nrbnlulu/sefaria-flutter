@@ -7,14 +7,7 @@
 **[פתיחה בדפדפן](https://nrbnlulu.github.io/sefaria-flutter/)** ·
 **[הורדת האפליקציה ל־Android](https://github.com/nrbnlulu/sefaria-flutter/releases/latest)**
 
-## הצצה לאפליקציה · 0.5.0
-
-סרטון ההיכרות (1:12), עם כיתוב בעברית וללא קריינות, מדגים את הקורא הקומפקטי ומפת הקריאה, את חלונית המפרשים והתרגומים ואת מסלולי הלימוד לפרשת השבוע.
-
-[![לצפייה בסרטון ההיכרות — קורא ספריא 0.5.0](assets/readme-intro-v0.5.0.png)](https://github.com/nrbnlulu/sefaria-flutter/releases/download/v0.5.0/sefaria-intro-he-v0.5.0.mp4)
-
-[הסרטון בפורמט MP4](https://github.com/nrbnlulu/sefaria-flutter/releases/download/v0.5.0/sefaria-intro-he-v0.5.0.mp4) · [הערות הגרסה](https://github.com/nrbnlulu/sefaria-flutter/releases/tag/v0.5.0)
-
+https://github.com/user-attachments/assets/42072228-5bb3-4436-ba49-cf4e09243ead
 ## קוראים ומעמיקים
 
 - **ספרייה ולימוד יומי** — חוזרים למקום הקריאה האחרון, פותחים את פרשת השבוע או הדף היומי, וקופצים לספר ולפרק.
